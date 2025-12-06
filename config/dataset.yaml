@@ -30,7 +30,7 @@ gowalla:
     test:
         num_workers: 4
     multicore: True  # speed up evaluation and testing
-    num_cores: 28
+    num_cores: 12
     root_data_path: ./data
     raw_data_path: ./data/gowalla
     processed_data_path: ./data/gowalla
@@ -44,7 +44,7 @@ gowalla:
     A_n_fold: 100
     neg_k: 1
     top_k: [10, 20, 50]
-    sample_strategy: original  # full or probabilistic or original
+    sample_strategy: original  # full, probabilistic or original
     num_datasets: 1  # 1 or 3
     valid_dataset: False
     device: cuda

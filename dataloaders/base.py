@@ -93,6 +93,7 @@ class MultiModalDataset(BaseDataset):
 
         self.task = task
         self.neg_k = self.dataset_config.get("neg_k", 1)
+        self.sample_strategy = self.dataset_config.get("sample_strategy", "original")
         self.load_data()
 
     def load_data(self):
@@ -221,10 +222,12 @@ class MultiModalDataset(BaseDataset):
         }
         return (user_id, pos_item_feature, neg_items_feature)
     
-    def build_bpr_samples(self, strategy='full'):
+    def build_bpr_samples(self, strategy=None):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
+        if not strategy:
+            strategy = self.sample_strategy
         self.bpr_samples = []
         unique_users = self.get_all_users()
         data_size = self.data_size
@@ -286,6 +289,7 @@ class MultiModalDataset(BaseDataset):
     def __getitem__(self, index):
         if self.task == 'cf':
             # result tuple: (user_id, pos_item_id_and_side_info:dict, neg_item_id_and_side_info:dict)
+            self.build_bpr_samples(strategy=self.sample_strategy)
             return self.sample(user_id=index)
         elif self.task == 'cold-item-start':
             # result tuple: (warm_item_id during training or cold_item_id during validation and testing, side_info)
@@ -307,6 +311,7 @@ class SingleModalDataset(BaseDataset):
         self.neg_k = self.dataset_config.get("neg_k", 1)
         self.all_num_users = self.dataset_config.get("all_num_users")
         self.all_num_items = self.dataset_config.get("all_num_items")
+        self.sample_strategy = self.dataset_config.get("sample_strategy", "original")
         self.load_data()
 
     def load_data(self):
@@ -344,7 +349,6 @@ class SingleModalDataset(BaseDataset):
             self.num_items = len(self.item_set)
         
         # self.build_neg_items(shuffle=True)
-        self.build_bpr_samples(strategy=self.dataset_config.get("sample_strategy", "original"))
         
     def build_neg_items(self, shuffle=False):
         self.user_neg = {}
@@ -419,10 +423,12 @@ class SingleModalDataset(BaseDataset):
         
         return (user_id, pos_item_id, neg_items)
     
-    def build_bpr_samples(self, strategy='full'):
+    def build_bpr_samples(self, strategy=None):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
+        if not strategy:
+            strategy = self.sample_strategy
         self.bpr_samples = []
         unique_users = self.get_all_users()
         data_size = self.data_size
@@ -476,7 +482,6 @@ class SingleModalDataset(BaseDataset):
 
     def __getitem__(self, index):
         # result tuple: (user_id, pos_item_id, neg_item_id)
-        # whether the order of index is random is decided by shuffle setting, if `shuffle` is False, the index is ordered, as 0,1,2,...
         return self.bpr_samples[index]
 
     def __len__(self):
@@ -564,7 +569,7 @@ class GraphDataset(BaseDataset):
         self._allItems = list(range(self.m_item))
         self.__testDict = self.__build_test()
         # self.build_neg_items()
-        self.build_bpr_samples(strategy=self.dataset_config.get("sample_strategy", "original"))
+        self.sample_strategy = self.dataset_config.get("sample_strategy", "original")
         self.log(f"{self.dataset_name} is ready to go")
 
     @property
@@ -732,10 +737,12 @@ class GraphDataset(BaseDataset):
         pos_item_id = pos_items[np.random.randint(len(pos_items))]
         return (user_id, pos_item_id, neg_items)
     
-    def build_bpr_samples(self, strategy='full'):
+    def build_bpr_samples(self, strategy=None):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
+        if not strategy:
+            strategy = self.sample_strategy
         self.bpr_samples = []
         unique_users = self.trainUniqueUsers
         data_size = self.trainDataSize

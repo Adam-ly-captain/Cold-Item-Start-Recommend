@@ -30,7 +30,7 @@ class BaseTrainer:
         self.args = kwargs
         
         self.num_models = len(models)
-        self.writer = SummaryWriter(log_dir=f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime("%Y-%m-%d_%H-%M-%S")}")
+        self.writer = SummaryWriter(log_dir=f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}")
         self.device = model_config.get("device", "cpu")
         self.beta1 = self.model_config.get("beta1", 0.9)
         self.beta2 = self.model_config.get("beta2", 0.999)
@@ -46,7 +46,6 @@ class BaseTrainer:
         self.is_init = False
         
     def init_model(self):
-        print(self.args)
         if self.args['pretrained']:
             checkpoint_dic_path = f"{self.model_config.get('checkpoint_path', './results/checkpoints/')}/{self.args['model']}"
             pretrained_model = self.model_config.get("pretrained_model")
@@ -105,6 +104,7 @@ class BaseTrainer:
         epochs_no_improve = 0
         for epoch in range(self.models[0].current_epoch, self.num_epochs):
             epoch_loss = 0
+            self.train_loader.dataset.build_bpr_samples()  # reset samples for training
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 data, labels = batch
                 data, labels = data.to(self.device), labels.to(self.device)
@@ -235,6 +235,7 @@ class CollaborativeFilteringTrainer(BaseTrainer):
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.cf_model.current_epoch, self.num_epochs):
             epoch_loss = 0
+            self.train_loader.dataset.build_bpr_samples()  # reset samples for training
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 users, pos_items, neg_items = batch
                 users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
@@ -270,7 +271,7 @@ class CollaborativeFilteringTrainer(BaseTrainer):
                 else:
                     epochs_no_improve += 1
                     
-                if epochs_no_improve >= self.early_stopping_patience:
+                if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
                     self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                     break
                 

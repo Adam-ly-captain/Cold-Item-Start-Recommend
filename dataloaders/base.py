@@ -88,6 +88,9 @@ class BaseDataLoader(DataLoader):
     
 
 class MultiModalDataset(BaseDataset):
+    """
+    MultiModalDataset is designed for cold-start item recommendation or multi-modal collaborative filtering with side information.
+    """
     def __init__(self, task='cf', dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
@@ -285,6 +288,9 @@ class MultiModalDataset(BaseDataset):
             for item_id in item_ids
         ]
         return item_features
+    
+    def load_user_item_embedding(self):
+        pass
 
     def __getitem__(self, index):
         if self.task == 'cf':
@@ -305,6 +311,9 @@ class MultiModalDataset(BaseDataset):
     
 
 class SingleModalDataset(BaseDataset):
+    """
+    SingleModalDataset is designed for collaborative filtering tasks using tabular data, not graph data.
+    """
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 

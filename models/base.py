@@ -4,7 +4,6 @@ import torch
 from datetime import datetime
 
 from utils.logger import Logger
-from utils.parser import ConfigParser
 from utils.activation import get_activation_module, get_activation_module_class
 
 
@@ -60,8 +59,9 @@ class BaseModel(nn.Module):
         self.dataset_config = dataset_config or {}
         self.device = model_config.get("device", "cpu")
         
-        self.config_parser = ConfigParser()
+        self.args = kwargs
         self.model_name = model_name
+        self.dataset_name = self.args['dataset']
         self.current_epoch = 0
     
     def _init_weight(self, std=0.1, method="xavier_uniform"):
@@ -98,10 +98,7 @@ class BaseModel(nn.Module):
         return get_activation_module_class(self.act_str)
 
     def save(self, checkpoint_file_name="", model_alias_name=""):
-        checkpoint_path = self.config_parser \
-                            .get_model_config(model_name=self.model_name) \
-                            .get("checkpoint_path", "./results/checkpoints/")
-        
+        checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")
         if model_alias_name:
             model_name = model_alias_name
         else:
@@ -113,7 +110,7 @@ class BaseModel(nn.Module):
             checkpoint_path += "/"
         if not checkpoint_file_name:
             now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-            checkpoint_file_name = f"{model_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
+            checkpoint_file_name = f"{model_name}_{self.dataset_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
         if not checkpoint_file_name.endswith(".pt"):
             checkpoint_file_name += ".pt"
 
@@ -140,3 +137,50 @@ class BaseModel(nn.Module):
             
     def count_parameters(self):
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
+
+
+class CollaborativeFilteringModel(BaseModel):
+    def __init__(self, 
+                 model_name,
+                 dataset_config=None,
+                 model_config=None, 
+                 **kwargs):
+        super(CollaborativeFilteringModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+
+    def save(self, checkpoint_file_name="", model_alias_name=""):
+        checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")
+        if model_alias_name:
+            model_name = model_alias_name
+        else:
+            model_name = self.model_name
+        checkpoint_path = f"{checkpoint_path}/{model_name}"
+        if os.path.exists(checkpoint_path) is False:
+            os.makedirs(checkpoint_path, exist_ok=True)
+        if not checkpoint_path.endswith("/"):
+            checkpoint_path += "/"
+        if not checkpoint_file_name:
+            now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+            checkpoint_file_name = f"{model_name}_{self.dataset_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
+        if not checkpoint_file_name.endswith(".pt"):
+            checkpoint_file_name += ".pt"
+
+        full_path = os.path.join(checkpoint_path, checkpoint_file_name)
+        # Save the model checkpoint
+        torch.save(self.state_dict(), full_path)
+        self.log(f"Model saved to {full_path}")
+        
+        user_embedding = getattr(self, "embedding_user", getattr(self, "user_embedding", None))
+        item_embedding = getattr(self, "embedding_item", getattr(self, "item_embedding", None))
+        if isinstance(user_embedding, nn.Embedding) and isinstance(item_embedding, nn.Embedding):
+            checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
+            checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
+            
+            full_path = os.path.join(checkpoint_path, checkpoint_user_emb_file_name)
+            # Save user embedding
+            torch.save(user_embedding.weight.data, full_path)
+            self.log(f"User embedding saved to {full_path}")
+            
+            full_path = os.path.join(checkpoint_path, checkpoint_item_emb_file_name)
+            # Save item embedding
+            torch.save(item_embedding.weight.data, full_path)
+            self.log(f"Item embedding saved to {full_path}")

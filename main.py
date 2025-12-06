@@ -57,7 +57,7 @@ if __name__ == "__main__":
     )
     train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
     
-    # init pytorch dataset
+    # init pytorch valid and test dataset
     num_datasets = dataset_config.get("num_datasets", 3)
     if num_datasets == 3:
         valid_dataset = dataset_class(dataset_type='valid', **dataset_config)
@@ -105,12 +105,10 @@ if __name__ == "__main__":
     models = []
     if isinstance(model_config.get("model_class_name"), list):
         # exist more than two models to train in the same trainer
-        all_parameters = 0
         for i, model_class_name in enumerate(model_config.get("model_class_name")):
             model_class = getattr(model_zoo, model_class_name)
             model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), **model_config)
             models.append(model)
-            all_parameters += model.count_parameters()
     else:
         model_class = getattr(model_zoo, model_config.get("model_class_name"))
         model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), model_config=model_config, **args)
@@ -136,6 +134,3 @@ if __name__ == "__main__":
         trainer.inference()
     else:
         raise ValueError(f"Unsupported mode: {args['mode']}")
-
-# TODO
-# 2. lightgcn + gorec 6. MMdataset 7. vsgcl + gorec 8. CLCRec 9. CVAR

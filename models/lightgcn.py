@@ -1,11 +1,10 @@
-from .base import BaseModel
-from dataloaders.base import BaseDataset
+from .base import CollaborativeFilteringModel
+
 import torch
 import torch.nn as nn
 
 
-
-class LightGCN(BaseModel):
+class LightGCN(CollaborativeFilteringModel):
     def __init__(self, 
                  model_name="lightgcn",
                  dataset_config=None,

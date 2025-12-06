@@ -15,9 +15,9 @@ class Logger:
                 cls._instance.filepath = filepath
             return cls._instance
 
-    def save(self, message, log_file_name=None):
+    def save(self, message, log_file_name=None, sub_dic_path=None):
         if log_file_name:
-            dic_path = f"{self.filepath}/{log_file_name}"
+            dic_path = f"{self.filepath}/{sub_dic_path}"
         else:
             dic_path = self.filepath
 

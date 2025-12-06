@@ -189,16 +189,16 @@ class BaseTrainer:
         if log:
             self.log(
                 message=f"Epoch {self.models[0].current_epoch} - Gradient norm: {total_norm:.4f}",
-                log_file_name="gradient-norm", save_to_file=True
+                log_file_name=f"{self.args['model']}_{self.args['dataset']}", save_to_file=True, sub_dic_path="gradient-norm"
             )
         
         return total_norm
     
-    def log(self, message, mode='train', save_to_file=False, log_file_name=None):
+    def log(self, message, mode='train', save_to_file=False, log_file_name=None, sub_dic_path=None):
         content = f"[Model {self.models[0].model_name} ({mode})] : {message}"
         Logger().log(content)
         if save_to_file:
-            Logger().save(message=content, log_file_name=log_file_name)
+            Logger().save(message=content, log_file_name=log_file_name, sub_dic_path=sub_dic_path)
             
 
 class CollaborativeFilteringTrainer(BaseTrainer):
@@ -235,7 +235,7 @@ class CollaborativeFilteringTrainer(BaseTrainer):
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.cf_model.current_epoch, self.num_epochs):
             epoch_loss = 0
-            self.train_loader.dataset.build_bpr_samples()  # reset samples for training
+            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for training
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 users, pos_items, neg_items = batch
                 users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
@@ -309,7 +309,6 @@ class CollaborativeFilteringTrainer(BaseTrainer):
             self.init_model()
         # alias validation
         self.cf_model.eval()
-        total_loss = 0
         with torch.no_grad():
             self.log(f"Starting validation ...", mode='eval')
             

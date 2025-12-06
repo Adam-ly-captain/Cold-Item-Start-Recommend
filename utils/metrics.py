@@ -1,0 +1,189 @@
+from nltk.translate.bleu_score import sentence_bleu, SmoothingFunction
+from sklearn.manifold import TSNE
+from multiprocessing import Pool
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
+import faiss
+import math
+import os
+
+
+def TSNE_plt(emb, save_fig_name="tsne_item_embeddings.png"):
+    X = np.concatenate([emb], axis=0)
+    labels = np.array([0]*len(emb))
+
+    tsne = TSNE(n_components=2, random_state=2025)
+    X_2d = tsne.fit_transform(X)
+
+    plt.figure(figsize=(8, 8))
+    plt.scatter(X_2d[labels==0, 0], X_2d[labels==0, 1], s=10, alpha=0.6, label="Embedding")
+    plt.legend()
+    plt.title("t-SNE of Item Embeddings")
+    # plt.show()
+
+    # save to file
+    if not os.path.exists("./results/figures/"):
+        os.makedirs("./results/figures/")
+    plt.savefig(f"./results/figures/{save_fig_name}", dpi=300)
+
+
+def TSNE_pair_plt(emb_before, emb_after, save_fig_name="tsne_item_embeddings.png"):
+    # embeddings_before: [num_item, emb_dim]
+    # embeddings_after:  [num_item, emb_dim]
+
+    X = np.concatenate([emb_before, emb_after], axis=0)
+    labels = np.array([0]*len(emb_before) + [1]*len(emb_after))
+
+    tsne = TSNE(n_components=2, random_state=2025)
+    X_2d = tsne.fit_transform(X)
+
+    plt.figure(figsize=(8, 8))
+    plt.scatter(X_2d[labels==0, 0], X_2d[labels==0, 1], s=10, alpha=0.6, label="Before")
+    plt.scatter(X_2d[labels==1, 0], X_2d[labels==1, 1], s=10, alpha=0.6, label="After")
+    plt.legend()
+    plt.title("t-SNE of Item Embeddings")
+    # plt.show()
+
+    # save to file
+    if not os.path.exists("./results/figures/"):
+        os.makedirs("./results/figures/")
+    plt.savefig(f"./results/figures/{save_fig_name}", dpi=300)
+
+
+class RecMetrics:
+    def __init__(self, topk=[10, 20, 50], multicore=True, num_cores=28):
+        self.topk = topk 
+        self.num_cores = num_cores
+        self.multicore = multicore
+    
+    def build_faiss_index(self, item_emb):
+        self.emb_dim = item_emb.shape[-1]  # shape: (batch_size, emb_dim)
+        if isinstance(item_emb, torch.Tensor):
+            item_emb = item_emb.detach().cpu().numpy().astype('float32')
+
+        self.faiss_index = faiss.IndexFlatIP(self.emb_dim)
+        self.faiss_index.add(item_emb)
+    
+    def topk_ranking(self, user_emb, pos_items):
+        if isinstance(user_emb, torch.Tensor):
+            user_emb = user_emb.detach().cpu().numpy().astype('float32')  # default data type of faiss is float32
+        if not isinstance(self.topk, list):
+            self.topk = [self.topk]  # expect int
+        
+        assert user_emb.shape[0] == len(pos_items)
+        results = []
+        for i in range(user_emb.shape[0]):
+            # search the max score of inner product, suit to bpr loss
+            scores, topk_item_ids = self.faiss_index.search(user_emb[i].reshape(1, -1), k=max(self.topk) + len(pos_items[i]))  # pos items as mask, need to exclude for rating
+            masked_topk_items_ids = [item_id for item_id in topk_item_ids[0] if item_id not in pos_items[i]]  # length >= k
+            results.append(masked_topk_items_ids)
+        return results
+    
+    def evaluate(self, topk_items_pred, ground_truth_list):
+        batch_size = len(topk_items_pred)
+        X = zip(topk_items_pred, ground_truth_list)
+        if self.multicore:
+            with Pool(processes=self.num_cores) as pool:
+                eval_results = pool.map(self.compute, X)
+                reduce_eval_results = {"precision": [0.0] * len(self.topk), "recall": [0.0] * len(self.topk), "ndcg": [0.0] * len(self.topk)}
+                for metrics in eval_results:
+                    for i, k in enumerate(self.topk):
+                        reduce_eval_results["precision"][i] += metrics["precision"][i]
+                        reduce_eval_results["recall"][i] += metrics["recall"][i]
+                        reduce_eval_results["ndcg"][i] += metrics["ndcg"][i]
+        else:
+            reduce_eval_results = self.compute(X=X)
+            
+        for i, k in enumerate(self.topk):
+            reduce_eval_results["precision"][i] /= batch_size
+            reduce_eval_results["recall"][i] /= batch_size
+            reduce_eval_results["ndcg"][i] /= batch_size
+        return reduce_eval_results
+    
+    def compute(self, X):
+        # X 1D shape: [num_items]
+        topk_items_ids, ground_truth = X
+        eval_results = {"precision": [0.0] * len(self.topk), "recall": [0.0] * len(self.topk), "ndcg": [0.0] * len(self.topk)}
+        result_topk = list(map(lambda x: x in ground_truth, topk_items_ids))  # eg. [True, False, False, ...]
+        for i, k in enumerate(self.topk):
+            topk_hits = sum(result_topk[:k])  # 1D int
+            precision = self.precision(hits=topk_hits, k=k)
+            recall = self.recall(hits=topk_hits, num_items=len(ground_truth))
+            ndcg = self.ndcg(hits=result_topk[:k], k=k, ground_truth=ground_truth)
+            eval_results["precision"][i] += precision
+            eval_results["recall"][i] += recall
+            eval_results["ndcg"][i] += ndcg
+        return eval_results
+                
+    def ndcg(self, hits, k, ground_truth):
+        """"
+        compute ndcg of one sample, shape of hits: 1D
+        """
+        assert len(hits) == k
+        
+        # only used in recall/ranking task
+        idcg = 0.0
+        max_r = min(k, len(ground_truth))  
+        for i in range(max_r):
+            idcg += 1.0 / math.log2(i + 2)
+            
+        # avoid division by zero
+        if idcg == 0.0:
+            idcg = 1.0
+            
+        dcg = 0.0
+        for i in range(k):
+            dcg += hits[i] / math.log2(i + 2)
+        ndcg = dcg / idcg
+        return ndcg
+    
+    def precision(self, hits, k):
+        return hits / k
+    
+    def recall(self, hits, num_items):
+        return hits / num_items
+
+class NLPMetrics:
+
+    @staticmethod
+    def clean_sequence(seq, sos_token_id=1, eos_token_id=2, pad_token_id=0):
+        cleaned = []
+        for token in seq:
+            if token in [sos_token_id, pad_token_id]:
+                continue
+            if token == eos_token_id:
+                break  # 到 eos 就停下
+            cleaned.append(int(token))
+        return cleaned
+
+    @staticmethod
+    def perplexity(loss):
+        """Compute perplexity from loss."""
+        return torch.exp(loss)
+
+    @staticmethod
+    def bleu_score(reference, hypothesis, sos_token_id=1, eos_token_id=2, pad_token_id=0):
+        """Compute BLEU score between reference and hypothesis sequences."""
+        reference_cleaned = NLPMetrics.clean_sequence(reference, sos_token_id, eos_token_id, pad_token_id)
+        hypothesis_cleaned = NLPMetrics.clean_sequence(hypothesis, sos_token_id, eos_token_id, pad_token_id)
+
+        # 使用 NLTK 的句子级 BLEU 计算
+        smoothie = SmoothingFunction().method4
+        score = sentence_bleu([reference_cleaned], hypothesis_cleaned, smoothing_function=smoothie)
+        return score
+
+    @staticmethod
+    def bleu_score_batch(references, hypotheses, sos_token_id=1, eos_token_id=2, pad_token_id=0):
+        """Compute average BLEU score for a batch of reference and hypothesis sequences."""
+        total_score = 0.0
+        batch_size = len(references)
+
+        for ref, hyp in zip(references, hypotheses):
+            total_score += NLPMetrics.bleu_score(ref, hyp, sos_token_id, eos_token_id, pad_token_id)
+
+        return total_score / batch_size
+
+# reference = [[3, 7]]
+# candidate = [4, 3, 7, 3, 3, 3,3,3,3]
+# print(NLPMetrics.bleu_score(reference[0], candidate))

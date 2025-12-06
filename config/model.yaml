@@ -1,0 +1,52 @@
+gan:
+    task: image_generation
+    model_class_name: [GANGenerator, GANDiscriminator]
+    trainer_class_name: GANTrainer
+    optimizer: [adam, adam]
+    criterion: bce
+    num_epochs: 500
+    latent_dim: 20
+    lambda: 10.0
+    beta1: 0.5
+    d_iters: 5
+    d_dim: [256, 128, 1]
+    g_dim: [128, 256, 784]
+    dropout: 0.0
+    activation: relu
+    batch_size: 128
+    learning_rate: 0.0001
+    weight_decay: 0.00001  # default: 0
+    max_grad_norm: 1.0
+    class_dim: 64
+    early_stopping_patience: 5
+    eval_interval: 5
+    checkpoint_path: ./results/checkpoints/
+    pretrained_path: [./results/checkpoints/GAN-Generator_300_2025-11-18 16-18-26_checkpoint.pt, ./results/checkpoints/GAN-Discriminator_300_2025-11-18 16-18-26_checkpoint.pt]
+    rec_image_path: ./results/generated_images/
+    device: cuda
+    seed: 2025
+
+
+lightgcn:
+    model_class_name: LightGCN
+    trainer_class_name: LightGCNTrainer
+    optimizer: adam
+    num_epochs: 1000
+    latent_dim_rec: 64
+    lightGCN_n_layers: 3
+    dropout: 0
+    batch_size: 2048
+    test_batch_size: 100
+    keep_prob: 0.6
+    A_split: False
+    bigdata: False
+    weight_init: normal
+    learning_rate: 0.001
+    # weight_decay: 0.0001  # add this will stop convergence
+    l2_lambda: 0.0001
+    early_stopping_patience: 5  # set to 0 to disable early stopping
+    eval_interval: 5
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: lightgcn_10_2025-12-06 03-00-18_checkpoint.pt
+    seed: 2020
+    device: cuda

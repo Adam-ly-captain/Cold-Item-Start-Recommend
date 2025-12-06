@@ -6,3 +6,6 @@ cvae.py
 transformer.py
 results/*
 events.out.*
+*.pt
+*.pth
+*.npy

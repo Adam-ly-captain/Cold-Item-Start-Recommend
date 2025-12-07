@@ -9,3 +9,5 @@ events.out.*
 *.pt
 *.pth
 *.npy
+*.npz
+*.ckpt

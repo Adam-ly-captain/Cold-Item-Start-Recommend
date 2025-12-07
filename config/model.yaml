@@ -42,11 +42,34 @@ lightgcn:
     bigdata: False
     weight_init: normal
     learning_rate: 0.001
-    # weight_decay: 0.0001  # add this will stop convergence
+    # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
     l2_lambda: 0.0001
     early_stopping_patience: 0  # set to 0 to disable early stopping
-    eval_interval: 5
+    eval_interval: 1000
     checkpoint_path: ./results/checkpoints
-    pretrained_model: lightgcn_10_2025-12-06 03-00-18_checkpoint.pt
+    pretrained_model: lightgcn_885_2025-12-07_06-44-32_checkpoint
     seed: 2020
+    device: cuda
+
+gorec:
+    model_class_name: GoRec
+    trainer_class_name: GoRecTrainer
+    optimizer: adam
+    num_epochs: 1000
+    encoder_layer: 0
+    decoder_layer: 2
+    latent_dim: 64
+    dropout: 0.3
+    batch_size: 256
+    uni_coeff: 5
+    kl_coeff: 10
+    weight_init: xavier_uniform
+    learning_rate: 0.001
+    # weight_decay: 0.0001
+    l2_lambda: 0.0001
+    early_stopping_patience: 15  # set to 0 to disable early stopping
+    eval_interval: 1000
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: gorec.pt
+    seed: 2022
     device: cuda

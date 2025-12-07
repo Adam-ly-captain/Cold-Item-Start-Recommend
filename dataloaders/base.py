@@ -79,7 +79,7 @@ class BaseDataLoader(DataLoader):
         return self.num_batches
     
     def log(self, message, save_to_file=False):
-        Logger().log(f"[{self.dataset.get_dataset_type()} dataset] : {message}")
+        Logger().log(f"[{self.dataset.get_dataset_type()} dataloader] : {message}")
         if save_to_file:
             Logger().save(message)
             
@@ -233,7 +233,7 @@ class MultiModalDataset(BaseDataset):
             strategy = self.sample_strategy
         self.bpr_samples = []
         unique_users = self.get_all_users()
-        data_size = self.data_size
+        data_size = getattr(self, "data_size", getattr(self, "train_data_size", 0))
             
         if strategy == 'full':
             for user_id in unique_users:
@@ -295,8 +295,7 @@ class MultiModalDataset(BaseDataset):
     def __getitem__(self, index):
         if self.task == 'cf':
             # result tuple: (user_id, pos_item_id_and_side_info:dict, neg_item_id_and_side_info:dict)
-            self.build_bpr_samples(strategy=self.sample_strategy)
-            return self.sample(user_id=index)
+            return self.bpr_samples[index]
         elif self.task == 'cold-item-start':
             # result tuple: (warm_item_id during training or cold_item_id during validation and testing, side_info)
             return (self.item_list[index], self.item_id_feature[index])
@@ -309,6 +308,150 @@ class MultiModalDataset(BaseDataset):
         else:
             raise Exception(f"'task' param can only be one of ['cf', 'cold-item-start'], not support '{self.task}'")
     
+
+class MultiModalDatasetV2(MultiModalDataset):
+    def __init__(self, task='cf', dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+    def load_data(self):
+        processed_data_path = self.dataset_config.get("processed_data_path", "./data/baby")
+        cold_item_idx_path = self.dataset_config.get("cold_item_idx_file", "cold_item_idx.npy")
+        dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
+                             self.dataset_config.get("valid_data_file", "val.txt"),
+                             self.dataset_config.get("test_data_file", "test.txt")]
+            
+        self.feature_map = {}
+        self.feature_cols = []
+        for feature in self.dataset_config.get("side_info"):
+            item_feature = np.load(f"{processed_data_path}/{feature['file']}")    
+            self.feature_map[feature['name']] = {
+                "feature": torch.from_numpy(item_feature),
+                "type": feature['type'],
+                "samples": item_feature.shape[0],
+                "dim": item_feature.shape[1]
+            }
+            self.feature_cols.append(feature['name'])
+        
+        self.cold_item_idx = np.load(f"{processed_data_path}/{cold_item_idx_path}")
+        self.warm_item_idx = np.setdiff1d(np.array(self.get_all_items()), self.cold_item_idx)
+        self.valid_item_list = self.cold_item_idx[:len(self.cold_item_idx) // 2]
+        self.test_item_list = self.cold_item_idx[len(self.cold_item_idx) // 2:]
+        self.train_item_list = self.warm_item_idx
+        
+        # load training data
+        with open(f"{processed_data_path}/{dataset_data_files[0]}", 'r') as f:
+            lines = f.readlines()
+            self.train_user_pos = {}
+            self.train_user_list = []
+            self.train_data_size = 0
+            for line in lines:
+                record = line.strip().split(" ")
+                user_id = int(record[0])
+                item_list = record[1:]
+                if user_id not in self.train_user_pos:
+                    self.train_user_pos[user_id] = []
+                for item_id in item_list:
+                    item_id = int(item_id)
+                    self.train_user_pos[user_id].append(item_id)
+                self.train_user_list.append(user_id)
+                self.train_data_size += len(item_list)
+                
+            self.train_num_users = len(self.train_user_pos) # == len(self.train_user_list)
+        
+        # load validation data
+        with open(f"{processed_data_path}/{dataset_data_files[1]}", 'r') as f:
+            lines = f.readlines()
+            self.valid_user_pos = {}
+            self.valid_user_list = []
+            self.valid_data_size = 0
+            for line in lines:
+                record = line.strip().split(" ")
+                user_id = int(record[0])
+                item_list = record[1:]
+                if user_id not in self.user_pos:
+                    self.user_pos[user_id] = []
+                for item_id in item_list:
+                    item_id = int(item_id)
+                    self.user_pos[user_id].append(item_id)
+                self.valid_user_list.append(user_id)
+                self.valid_data_size += len(item_list)
+                
+            self.valid_num_users = len(self.valid_user_pos) # == len(self.valid_user_list)
+        
+        # load testing data
+        with open(f"{processed_data_path}/{dataset_data_files[2]}", 'r') as f:
+            lines = f.readlines()
+            self.test_user_pos = {}
+            self.test_user_list = []
+            self.test_data_size = 0
+            for line in lines:
+                record = line.strip().split(" ")
+                user_id = int(record[0])
+                item_list = record[1:]
+                if user_id not in self.test_user_pos:
+                    self.test_user_pos[user_id] = []
+                for item_id in item_list:
+                    item_id = int(item_id)
+                    self.test_user_pos[user_id].append(item_id)
+                self.test_user_list.append(user_id)
+                self.test_data_size += len(item_list)
+                
+            self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)    
+        
+        self.item_id_feature = {}
+        self.item_list = self.get_all_items()
+        for item_id in self.item_list:
+            if item_id not in self.item_id_feature:
+                self.item_id_feature[item_id] = {}
+                
+            for feature_name in self.feature_map:
+                self.item_id_feature[item_id][feature_name] = self.feature_map[feature_name]['feature'][item_id]
+
+    def switch2test(self):
+        # train -> test
+        self.dataset_type = "test"
+    
+    def switch2valid(self):
+        # train -> valid
+        self.dataset_type = "valid"
+    
+    def __getitem__(self, index):
+        if self.task == 'cf':
+            # result tuple: (user_id, pos_item_id_and_side_info:dict, neg_item_id_and_side_info:dict)
+            if self.dataset_type == 'train':
+                return self.bpr_samples[index]
+            elif self.dataset_type == 'valid':
+                assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
+                user_id = self.valid_user_list[index]
+                # (valid_user_id, train_user_pos, valid_user_pos)
+                return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
+            elif self.dataset_type == 'test':
+                assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
+                user_id = self.test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
+        elif self.task == 'cold-item-start':
+            # result tuple: (warm_item_id during training or cold_item_id during validation and testing, side_info)
+            return (self.item_list[index], self.item_id_feature[index])
+    
+    def __len__(self):
+        if self.task == 'cf':
+            if self.dataset_type == 'train':
+                return self.train_data_size
+            elif self.dataset_type == 'valid':
+                return len(self.valid_user_list)
+            elif self.dataset_type == 'test':
+                return len(self.test_user_list)
+        elif self.task == 'cold-item-start':
+            if self.dataset_type == 'train':
+                return len(self.warm_item_idx)
+            elif self.dataset_type == 'valid':
+                return len(self.valid_item_list)
+            elif self.dataset_type == 'test':
+                return len(self.test_item_list)
+        else:
+            raise Exception(f"MultiModalDatasetV2 class 'task' param can only be one of ['cf', 'cold-item-start'], not support '{self.task}'")
+
 
 class SingleModalDataset(BaseDataset):
     """
@@ -510,7 +653,7 @@ class GraphDataset(BaseDataset):
         
         config = self.dataset_config
         self.neg_k = self.dataset_config.get("neg_k", 1)
-        path = self.dataset_config.get("processed_data_path", "./data/gowalla")
+        path = self.dataset_config.get("processed_data_path")  # e.g. "./data/gowalla"
         # train or test
         self.log(f'loading [{path}]')
         self.split = config['A_split']
@@ -519,8 +662,8 @@ class GraphDataset(BaseDataset):
         self.mode = self.mode_dict[dataset_type]
         self.n_user = 0
         self.m_item = 0
-        train_file = path + '/train.txt'
-        test_file = path + '/test.txt'
+        train_file = path + f'/{self.dataset_config.get("train_data_file", "train.txt")}'
+        test_file = path + f'/{self.dataset_config.get("test_data_file", "test.txt")}'
         self.path = path
         trainUniqueUsers, trainItem, trainUser = [], [], []
         testUniqueUsers, testItem, testUser = [], [], []
@@ -630,7 +773,7 @@ class GraphDataset(BaseDataset):
                 norm_adj = pre_adj_mat
             except :
                 self.log("generating adjacency matrix")
-                s = time()
+                s = time.time()
                 adj_mat = sp.dok_matrix((self.n_users + self.m_items, self.n_users + self.m_items), dtype=np.float32)
                 adj_mat = adj_mat.tolil()
                 R = self.UserItemNet.tolil()
@@ -647,7 +790,7 @@ class GraphDataset(BaseDataset):
                 norm_adj = d_mat.dot(adj_mat)
                 norm_adj = norm_adj.dot(d_mat)
                 norm_adj = norm_adj.tocsr()
-                end = time()
+                end = time.time()
                 self.log(f"costing {end-s}s, saved norm_mat...")
                 sp.save_npz(self.path + '/s_pre_adj_mat.npz', norm_adj)
 

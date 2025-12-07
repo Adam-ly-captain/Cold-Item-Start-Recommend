@@ -1,14 +1,11 @@
-from .base import BaseComponent, BaseModel
+from .base import BaseComponent, ColdItemStartModel
 
 import torch
-import numpy as np
 import torch.nn as nn
-import torch.nn.functional as F
 from torch.autograd import Variable
-import os
 
 
-class EncoderBlock(nn.Module):
+class EncoderBlock(BaseComponent):
     def __init__(self, input_dim, output_dim):
         super(EncoderBlock, self).__init__()
         self.linear = nn.Linear(input_dim, output_dim)
@@ -18,7 +15,7 @@ class EncoderBlock(nn.Module):
         return output
 
 
-class Encoder(nn.Module):
+class Encoder(BaseComponent):
     def __init__(self, latent_dim, layer, z_size, si_dim):
         super(Encoder, self).__init__()
         self.size = latent_dim
@@ -50,7 +47,7 @@ class Encoder(nn.Module):
         return mu, logvar, mu_zgc, logvar_zgc
 
 
-class DecoderBlock(nn.Module):
+class DecoderBlock(BaseComponent):
     def __init__(self, input_dim, output_dim):
         super(EncoderBlock, self).__init__()
 
@@ -70,7 +67,7 @@ class DecoderBlock(nn.Module):
         return output
 
 
-class Decoder(nn.Module):
+class Decoder(BaseComponent):
     def __init__(self, z_size, latent_dim, layer, si_dim):
         super(Decoder, self).__init__()
 
@@ -94,20 +91,32 @@ class Decoder(nn.Module):
         return rec_warm
 
 
-class GoRec(nn.Module):
-    def __init__(self, env, latent_dim, z_size, si_dim, training=True, encoder_layer=2, decoder_layer=2):
-        super(GoRec, self).__init__()
+class GoRec(ColdItemStartModel):
+    def __init__(self, 
+                 model_name="lightgcn",
+                 dataset_config=None,
+                 model_config=None, 
+                 **kwargs):
+        super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+        
         # latent space size
-        self.z_size = z_size
-        self.encoder = Encoder(latent_dim=latent_dim, layer=encoder_layer, z_size=self.z_size, si_dim=si_dim)
+        self.latent = self.model_config.get("latent_dim", 64)
+        self.z_size = self.model_config.get("latent_dim", 64)
+        self.encoder = Encoder(
+            latent_dim=self.latent, 
+            layer=self.model_config.get("encoder_layer", 0), 
+            z_size=self.z_size, 
+            si_dim=self.dataset_config.get("side_info_dim")
+        )
         # self.de_dim_layer = nn.Linear(in_features=si_dim, out_features=si_dim//2)
         # si_dim = si_dim//2
-        self.decoder = Decoder(z_size=self.z_size, latent_dim=latent_dim, layer=decoder_layer, si_dim=si_dim)
-        self.env = env
-        self.latent = latent_dim
-        self.training = training
-        self.to(env.device)
-        self.dropout = nn.Dropout(p=env.args.dropout)
+        self.decoder = Decoder(
+            z_size=self.z_size, 
+            latent_dim=self.latent, 
+            layer=self.model_config.get("decoder_layer", 0), 
+            si_dim=self.dataset_config.get("side_info_dim")
+        )
+        self.dropout = nn.Dropout(p=self.model_config.get("dropout", 0.3))
 
     def forward(self, warm, side_information, gen_size=10):
         # side_information = self.de_dim_layer(side_information)

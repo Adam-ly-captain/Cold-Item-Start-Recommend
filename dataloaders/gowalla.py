@@ -1,7 +1,7 @@
 from .base import GraphDataset, ContrastiveLearningCollator, BaseDataLoader
 
 
-class GowallaDataset(GraphDataset):
+class GowallaGraphDataset(GraphDataset):
     def __init__(self, task='cf', dataset_type='train', **kwargs):
         super().__init__(task=task, dataset_type=dataset_type, **kwargs)    
     

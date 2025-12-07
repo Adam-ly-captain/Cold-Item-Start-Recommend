@@ -1,4 +1,5 @@
 import torch
+import torch.nn.functional as F
 
 
 def get_criterion(criterion_name):
@@ -10,12 +11,15 @@ def get_criterion(criterion_name):
         'mse_img': mse_pair_images,
         'mae': mae_criterion,
         'kl': kl_divergence_gaussian,
-        'bpr': bpr_criterion
+        'klv2': kl_divergence_gaussian_v2,
+        'klmean': kl_div_batchmean,
+        'bpr': bpr_criterion,
+        'uniformity': uniformity
     }
 
     criterion_func = criterions.get(criterion_name.lower())
     if not criterion_func:
-        raise ValueError(f"Criterion '{criterion_name}' not recognized. Available options: {list(criterions.keys())}")
+        raise ValueError(f"Criterion (loss function) '{criterion_name}' not recognized. Available options: {list(criterions.keys())}")
 
     return criterion_func
 
@@ -148,8 +152,8 @@ def euclidean_distance(a, b):
     return torch.sqrt(torch.sum(torch.pow(a - b, exponent=2)))
 
 
-def kl_divergence_gaussian(q_mu, q_logvar, p_mu, p_logvar, device='cpu'):
-    # kl(q||p), q_mu size = (batch_size, latent_dim)
+def kl_divergence_gaussian(q_mu, q_logvar, p_mu, p_logvar, device='cuda:0'):
+    # kl(q||p), q_mu shape = (batch_size, latent_dim)
     q_var = q_logvar.exp().to(device)
     p_var = p_logvar.exp().to(device)
     mid_term = (q_var + torch.pow((q_mu - p_mu), exponent=2).to(device)) / p_var
@@ -157,3 +161,33 @@ def kl_divergence_gaussian(q_mu, q_logvar, p_mu, p_logvar, device='cpu'):
     batch_kl_loss = torch.sum((p_logvar - q_logvar + mid_term - 1), dim=-1) * 0.5
 
     return torch.mean(batch_kl_loss)
+
+
+def kl_divergence_gaussian_v2(mu_q, logvar_q, mu_p, logvar_p):
+    # KL(q||p) where q, p are diagonal Gaussian distributions
+    return 0.5 * torch.sum(
+        logvar_p - logvar_q +
+        (torch.exp(logvar_q) + (mu_q - mu_p) ** 2) / torch.exp(logvar_p) - 1,
+        dim=1
+    ).mean()
+
+
+def kl_div_batchmean(input_log_prob, target_prob, logits=False):
+    # input_log_prob: log_softmax(logits)
+    # target_prob: softmax(logits or one-hot)
+    # input = log(Q), target = P
+    if logits:
+        input_log_prob = F.log_softmax(input_log_prob, dim=-1)
+        target_prob = F.softmax(target_prob, dim=-1)
+
+    # elementwise KL = P * (logP - logQ)
+    kl = target_prob * (torch.log(target_prob) - input_log_prob)
+
+    # batchmean = sum over all dims / batch size
+    batch_size = input_log_prob.size(0)
+    return kl.sum() / batch_size
+
+# from https://github.com/HaoyueBai98/GoRec/blob/main/criterion.py
+def uniformity(x):
+    x = F.normalize(x, dim=-1)
+    return torch.pdist(x, p=2).pow(2).mul(-2).exp().mean().log()

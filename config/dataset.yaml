@@ -1,11 +1,14 @@
 baby:
     dataset_name: Amazon-Baby-2018
-    dataset_class_name: BabyDataset
-    loader_class_name: BabyDataLoader
+    cf_graph_dataset_class_name: BabyGraphDataset
+    cf_graph_loader_class_name: BabyGraphDataLoader
+    cold_item_start_dataset_class_name: BabyDataset
     train:
         num_workers: 4
     test:
         num_workers: 4
+    multicore: True  # speed up evaluation and testing
+    num_cores: 12
     root_data_path: ./data
     raw_data_path: ./data/baby
     processed_data_path: ./data/baby
@@ -15,16 +18,23 @@ baby:
     cold_item_idx_file: cold_item_idx_2.txt
     all_num_users: 19445
     all_num_items: 7050
-    neg_k: 1
-    side_info:
-        - {name: image, type: continuous, file: image_feat.npy}  # feature dim will be calculated automatically
-        - {name: text, type: continuous, file: text_feat.npy}
+    neg_k: 1  # number of negative samples per positive instance
+    top_k: [10, 20, 50]
+    sample_strategy: original  # full, probabilistic or original
+    dataset_version: 2  # 1 or 2
+    valid_dataset: False
+    A_split: False
+    A_n_fold: 100
+    side_info:  # multi-modal side information
+        - {name: image, type: continuous, file: image_feat.npy, dim: 4096}  # feature dim will be calculated automatically
+        - {name: text, type: continuous, file: text_feat.npy, dim: 1024}
+    side_info_dim: 5120  # sum of all side info dims
     device: cuda
 
 gowalla:
     dataset_name: Gowalla-2018
-    dataset_class_name: GowallaDataset
-    loader_class_name: GowallaDataLoader
+    cf_graph_dataset_class_name: GowallaGraphDataset
+    cf_graph_loader_class_name: GowallaDataLoader
     train:
         num_workers: 4
     test:
@@ -42,9 +52,9 @@ gowalla:
     all_num_items: 40981
     A_split: False
     A_n_fold: 100
-    neg_k: 1
+    neg_k: 1  # number of negative samples per positive instance
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
-    num_datasets: 1  # 1 or 3
+    dataset_version: 2  # 1 or 2
     valid_dataset: False
     device: cuda

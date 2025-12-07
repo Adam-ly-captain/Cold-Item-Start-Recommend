@@ -103,7 +103,7 @@ class BaseModel(nn.Module):
             model_name = model_alias_name
         else:
             model_name = self.model_name
-        checkpoint_path = f"{checkpoint_path}/{model_name}"
+        checkpoint_path = f"{checkpoint_path}/{model_name}/model"
         if os.path.exists(checkpoint_path) is False:
             os.makedirs(checkpoint_path, exist_ok=True)
         if not checkpoint_path.endswith("/"):
@@ -123,11 +123,13 @@ class BaseModel(nn.Module):
         return super().load_state_dict(state_dict, strict, assign)
 
     def load(self, checkpoint_file_path):
+        if not checkpoint_file_path.endswith(".pt") and not checkpoint_file_path.endswith(".pth") and not checkpoint_file_path.endswith(".bin"):
+            checkpoint_file_path += ".pt"
         if not os.path.exists(checkpoint_file_path):
             raise FileNotFoundError(f"Checkpoint file {checkpoint_file_path} does not exist.")
         
         self.load_state_dict(torch.load(checkpoint_file_path))
-        self.current_epoch = int(checkpoint_file_path.split("_")[-3])
+        self.current_epoch = int(checkpoint_file_path.split("_")[-4])
         self.log(f"Model loaded from {checkpoint_file_path} successfully")
 
     def log(self, message, save_to_file=False):
@@ -153,18 +155,18 @@ class CollaborativeFilteringModel(BaseModel):
             model_name = model_alias_name
         else:
             model_name = self.model_name
-        checkpoint_path = f"{checkpoint_path}/{model_name}"
-        if os.path.exists(checkpoint_path) is False:
-            os.makedirs(checkpoint_path, exist_ok=True)
-        if not checkpoint_path.endswith("/"):
-            checkpoint_path += "/"
+        model_checkpoint_path = f"{checkpoint_path}/{model_name}/model"
+        if os.path.exists(model_checkpoint_path) is False:
+            os.makedirs(model_checkpoint_path, exist_ok=True)
+        if not model_checkpoint_path.endswith("/"):
+            model_checkpoint_path += "/"
         if not checkpoint_file_name:
             now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
             checkpoint_file_name = f"{model_name}_{self.dataset_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
         if not checkpoint_file_name.endswith(".pt"):
             checkpoint_file_name += ".pt"
 
-        full_path = os.path.join(checkpoint_path, checkpoint_file_name)
+        full_path = os.path.join(model_checkpoint_path, checkpoint_file_name)
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")
@@ -175,12 +177,24 @@ class CollaborativeFilteringModel(BaseModel):
             checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
             checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
             
-            full_path = os.path.join(checkpoint_path, checkpoint_user_emb_file_name)
+            emb_checkpoint_path = f"{checkpoint_path}/{model_name}/embeddings"
+            if os.path.exists(emb_checkpoint_path) is False:
+                os.makedirs(emb_checkpoint_path, exist_ok=True)
+            full_path = os.path.join(emb_checkpoint_path, checkpoint_user_emb_file_name)
             # Save user embedding
             torch.save(user_embedding.weight.data, full_path)
             self.log(f"User embedding saved to {full_path}")
             
-            full_path = os.path.join(checkpoint_path, checkpoint_item_emb_file_name)
+            full_path = os.path.join(emb_checkpoint_path, checkpoint_item_emb_file_name)
             # Save item embedding
             torch.save(item_embedding.weight.data, full_path)
             self.log(f"Item embedding saved to {full_path}")
+
+
+class ColdItemStartModel(BaseModel):
+    def __init__(self, 
+                model_name,
+                dataset_config=None,
+                model_config=None, 
+                **kwargs):
+        super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)

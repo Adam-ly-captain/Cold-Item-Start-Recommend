@@ -18,8 +18,9 @@ def init_args():
     parser.add_argument('--config', type=str, default='./config/', help='The config directory.')
     parser.add_argument('--mode', type=str, default='train', help='The mode to run, including: [train, test, inference]')
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use. Available datasets: [baby, gowalla]')
+    parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use. Available models: [lightgcn, mdcvae]')
-    parser.add_argument('--task', type=str, default='cf', help='Options: [cf, cold-item-start, both], `both` means cf model is backbone')
+    parser.add_argument('--task', type=str, default='cf', help='Options: [cf, cf_graph, cold_item_start, both], `both` means cf model is backbone to be trained')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
@@ -41,8 +42,8 @@ def init_args():
 if __name__ == "__main__":
     args, model_config, dataset_config, generator = init_args()
     
-    dataset_class = getattr(dataloader_zoo, dataset_config.get("dataset_class_name"))
-    loader_class = getattr(dataloader_zoo, dataset_config.get("loader_class_name"))
+    dataset_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_dataset_class_name"))
+    loader_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_loader_class_name"))
 
     train_dataset = dataset_class(dataset_type='train', **dataset_config)
     train_loader = loader_class(
@@ -58,11 +59,11 @@ if __name__ == "__main__":
     train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
     
     # init pytorch valid and test dataset
-    num_datasets = dataset_config.get("num_datasets", 3)
-    if num_datasets == 3:
+    dataset_version = dataset_config.get("dataset_version", 2)
+    if dataset_version == 1:
         valid_dataset = dataset_class(dataset_type='valid', **dataset_config)
         test_dataset = dataset_class(dataset_type='test', **dataset_config)
-    elif num_datasets == 1:
+    elif dataset_version == 2:
         # train dataset includes train data, valid data and test data
         if dataset_config.get("valid_dataset", True):
             valid_dataset = copy.deepcopy(train_dataset)
@@ -72,8 +73,8 @@ if __name__ == "__main__":
         test_dataset = copy.deepcopy(train_dataset)
         test_dataset.switch2test()
     else:
-        raise ValueError(f"Unsupported num_datasets: {num_datasets}")
-
+        raise ValueError(f"Unsupported dataset_version: {dataset_version}")
+    
     if valid_dataset:
         valid_loader = loader_class(
             task=args['task'],

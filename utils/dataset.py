@@ -4,6 +4,20 @@ import torch
 
 
 def read_rec_data(data_path, build_dataset=False):
+    """
+    read local recommendation dataset
+    Args:
+        data_path: str, path to the dataset file
+        build_dataset: bool, whether to build dataset instance
+    Data format: user_id item_id_1 item_id_2 ...  (separated by space)
+    Returns:
+        user_set: set, set of user ids
+        item_set: set, set of item ids
+        user_hist: dict, {user_id: [item_id_1, item_id_2, ...]}
+        item_freq: dict, {item_id: frequency}
+        data_size: int, total number of interactions
+        user_list: list, list of user ids (only if build_dataset is True)
+    """
     user_hist = {}
     if build_dataset:
         user_list = []

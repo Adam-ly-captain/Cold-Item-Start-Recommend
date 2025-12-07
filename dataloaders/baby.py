@@ -1,7 +1,7 @@
-from .base import MultiModalDataset, GraphDataset, ContrastiveLearningCollator, BaseDataLoader
+from .base import ColdItemStartMultiModalDataset, GraphDataset, ContrastiveLearningCollator, BaseDataLoader
 
 
-class BabyDataset(MultiModalDataset):
+class BabyDataset(ColdItemStartMultiModalDataset):
     def __init__(self, task='cf', dataset_type='train', **kwargs):
         super().__init__(task=task, dataset_type=dataset_type, **kwargs)    
 
@@ -24,4 +24,5 @@ class BabyGraphDataLoader(BaseDataLoader):
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=ContrastiveLearningCollator(), **kwargs)
+                         collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+    

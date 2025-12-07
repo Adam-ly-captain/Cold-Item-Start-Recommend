@@ -227,6 +227,131 @@ class RecommendTrainer(BaseTrainer):
             multicore=dataset_config.get("multicore", True),
             num_cores=dataset_config.get("num_cores", 8)
         )
+
+
+class RankingRecommendTrainer(RecommendTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(RankingRecommendTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        if len(rec_models) == 1:
+            self.rec_model = rec_models[0]  # only one model to train in most of cf frameworks, except by GAN variants
+        else:
+            # TODO: new trainer for multiple models training
+            raise ValueError("Multiple models are not supported yet.")  # for GAN based models, e.g., GAR
+            
+    def train_epoch(self, batch):
+        """
+        train one epoch
+        Args:
+            batch: A batch of training data
+        Returns:
+            rec_loss: The recommendation loss for the batch
+        """
+        raise NotImplementedError
+    
+    def ranking(self, data_loader=None, desc="Testing"):
+        """
+        ranking for all users in test/validation set
+        Args:
+            data_loader: DataLoader for test/validation set
+            desc: Description for tqdm progress bar
+        Returns:
+            topk_items_pred: List of top-k item predictions for each user
+            ground_truth_list: List of ground truth items for each user
+        """
+        raise NotImplementedError
+
+    def fit(self):
+        if not self.is_init:
+            self.init_model()
+        self.rec_model.train()
+        total_loss = 0
+        topk_list = np.array(self.rec_metrics.topk)
+        topk_idx = np.argmin(topk_list)
+        max_ndcg = -1.0  # first test or validation stage will save model
+        epochs_no_improve = 0
+        
+        self.log(f"Starting training ...", mode='train')
+        for epoch in range(self.rec_model.current_epoch, self.num_epochs):
+            epoch_loss = 0
+            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for training
+            for batch in tqdm.tqdm(self.train_loader, desc="Training"):
+                self.optimizer.zero_grad()
+                rec_loss = self.train_epoch(batch=batch)
+                rec_loss.backward()
+                # gradient clipping
+                if self.max_grad_norm:
+                    torch.nn.utils.clip_grad_norm_(self.rec_model.parameters(), max_norm=self.max_grad_norm)
+                self.optimizer.step()
+                epoch_loss += rec_loss.cpu().item()
+
+            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - Loss: {epoch_loss / len(self.train_loader)}", mode='train')
+            if self.args['tensorboard']:
+                self.writer.add_scalar('train/loss', epoch_loss, epoch + 1)
+            total_loss += epoch_loss
+            
+            self.rec_model.current_epoch = epoch + 1
+            self.overall_gradient_norm(log=True)
+            
+            if (epoch + 1) % self.eval_interval == 0:
+                if self.dataset_config.get("valid_dataset", False):
+                    metrics = self.evaluate()
+                else:
+                    metrics = self.test()
+                    
+                if metrics["ndcg"][topk_idx] > max_ndcg:
+                    # better performance on min topk ndcg
+                    max_ndcg = metrics["ndcg"][topk_idx]
+                    epochs_no_improve = 0
+                    # save model checkpoint
+                    self.rec_model.save()
+                    if self.dataset_config.get("valid_dataset", False):
+                        self.save_best_metrics(metrics, mode='valid')
+                    else:
+                        self.save_best_metrics(metrics, mode='test')
+                else:
+                    epochs_no_improve += 1
+                    
+                if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
+                    self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
+                    break
+                
+        return total_loss / self.num_epochs
+        
+    def test(self):
+        if not self.is_init:
+            self.init_model()
+        self.rec_model.eval()
+        with torch.no_grad():
+            self.log(f"Starting testing ...", mode='test')
+            topk_items_pred, ground_truth_list = self.ranking(data_loader=self.test_loader, desc="Testing")
+            test_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
+            for i, k in enumerate(self.rec_metrics.topk):
+                self.log(
+                    message=f"[Results @ Top-{k}] : Precision: {test_results['precision'][i]:.4f}, Recall: {test_results['recall'][i]:.4f}, NDCG: {test_results['ndcg'][i]:.4f}, MRR: {test_results['mrr'][i]:.4f}, HR: {test_results['hr'][i]:.4f}",
+                    mode='test'
+                )
+            
+        return test_results
+    
+    def evaluate(self):
+        if not self.is_init:
+            self.init_model()
+        # alias validation
+        self.rec_model.eval()
+        with torch.no_grad():
+            self.log(f"Starting validation ...", mode='eval')
+            topk_items_pred, ground_truth_list = self.ranking(data_loader=self.valid_loader, desc="Validation")
+            eval_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
+            for i, k in enumerate(self.rec_metrics.topk):
+                self.log(
+                    message=f"[Results @ Top-{k}] : Precision: {eval_results['precision'][i]:.4f}, Recall: {eval_results['recall'][i]:.4f}, NDCG: {eval_results['ndcg'][i]:.4f}, MRR: {eval_results['mrr'][i]:.4f}, HR: {eval_results['hr'][i]:.4f}",
+                    mode='eval'
+                )
+            
+        return eval_results
+
+    def inference(self):
+        pass
     
     def save_best_metrics(self, metrics, mode='valid'):
         dic_path = f"./results/metrics/{self.args.get('model')}"
@@ -243,13 +368,14 @@ class RecommendTrainer(BaseTrainer):
         with open(f"{dic_path}/{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt", 'a') as f:
             for i, k in enumerate(self.rec_metrics.topk):
                 now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-                f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}\n")
+                f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}, MRR: {metrics['mrr'][i]:.4f}, HR: {metrics['hr'][i]:.4f}\n")
 
-class CollaborativeFilteringTrainer(RecommendTrainer):
+
+class CollaborativeFilteringTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(CollaborativeFilteringTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         self.cf_model = rec_models[0]  # only one model to train in most of cf frameworks, except by GAN variants
-        
+    
     def loss(self, users, pos_items, neg_items):
         # # template
         # loss = self.cf_model(users, pos_items, neg_items)
@@ -261,127 +387,33 @@ class CollaborativeFilteringTrainer(RecommendTrainer):
         return: users_emb, items_emb
         """
         raise NotImplementedError
-
-    def fit(self):
-        if not self.is_init:
-            self.init_model()
-        self.cf_model.train()
-        total_loss = 0
-        topk_list = np.array(self.rec_metrics.topk)
-        topk_idx = np.argmin(topk_list)
-        max_ndcg = -1.0  # fisrt test or validation stage will save model
-        epochs_no_improve = 0
-        
-        self.log(f"Starting training ...", mode='train')
-        for epoch in range(self.cf_model.current_epoch, self.num_epochs):
-            epoch_loss = 0
-            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for training
-            for batch in tqdm.tqdm(self.train_loader, desc="Training"):
-                users, pos_items, neg_items = batch
-                users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
-                
-                self.optimizer.zero_grad()
-                cf_loss = self.loss(users, pos_items, neg_items)
-                cf_loss.backward()
-                # gradient clipping
-                if self.max_grad_norm:
-                    torch.nn.utils.clip_grad_norm_(self.cf_model.parameters(), max_norm=self.max_grad_norm)
-                self.optimizer.step()
-                epoch_loss += cf_loss.cpu().item()
-
-            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - Loss: {epoch_loss / len(self.train_loader)}", mode='train')
-            if self.args['tensorboard']:
-                self.writer.add_scalar('train/loss', epoch_loss, epoch + 1)
-            total_loss += epoch_loss
-            
-            self.cf_model.current_epoch = epoch + 1
-            self.overall_gradient_norm(log=True)
-            
-            if (epoch + 1) % self.eval_interval == 0:
-                if self.dataset_config.get("valid_dataset", False):
-                    metrics = self.evaluate()
-                else:
-                    metrics = self.test()
-                    
-                if metrics["ndcg"][topk_idx] > max_ndcg:
-                    # better performance on min topk ndcg
-                    max_ndcg = metrics["ndcg"][topk_idx]
-                    epochs_no_improve = 0
-                    # save model checkpoint
-                    self.cf_model.save()
-                    if self.dataset_config.get("valid_dataset", False):
-                        self.save_best_metrics(metrics, mode='valid')
-                    else:
-                        self.save_best_metrics(metrics, mode='test')
-                else:
-                    epochs_no_improve += 1
-                    
-                if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
-                    self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
-                    break
-                
-        return total_loss / self.num_epochs
-        
-    def test(self):
-        if not self.is_init:
-            self.init_model()
-        self.cf_model.eval()
-        with torch.no_grad():
-            self.log(f"Starting testing ...", mode='test')
-            
-            pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
-            self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
-            topk_items_pred = []
-            ground_truth_list = []
-            for batch in tqdm.tqdm(self.test_loader, desc="Testing"):
-                users, pos_items, ground_truth = batch
-                
-                topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=pos_items)  # length == len(topk)
-                ground_truth_list.extend(ground_truth)
-                topk_items_pred.extend(topk_items_ids)
-            
-            test_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {test_results['precision'][i]:.4f}, Recall: {test_results['recall'][i]:.4f}, NDCG: {test_results['ndcg'][i]:.4f}",
-                    mode='test'
-                )
-            
-        return test_results
     
-    def evaluate(self):
-        if not self.is_init:
-            self.init_model()
-        # alias validation
-        self.cf_model.eval()
-        with torch.no_grad():
-            self.log(f"Starting validation ...", mode='eval')
+    def ranking(self, data_loader=None, desc="Testing"):
+        """
+        data_loader: test_loader or valid_loader
+        """
+        pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
+        self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
+        
+        topk_items_pred = []
+        ground_truth_list = []
+        for batch in tqdm.tqdm(data_loader, desc=desc):
+            users, pos_items, ground_truth = batch
             
-            pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
-            self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
-            topk_items_pred = []
-            ground_truth_list = []
-            for batch in tqdm.tqdm(self.valid_loader, desc="Evaluating"):
-                users, pos_items, ground_truth = batch
-                
-                topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=pos_items)  # length == len(topk)
-                ground_truth_list.extend(ground_truth)
-                topk_items_pred.extend(topk_items_ids)
+            topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=pos_items)  # length == len(topk)
+            ground_truth_list.extend(ground_truth)
+            topk_items_pred.extend(topk_items_ids)
             
-            eval_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {eval_results['precision'][i]:.4f}, Recall: {eval_results['recall'][i]:.4f}, NDCG: {eval_results['ndcg'][i]:.4f}",
-                    mode='eval'
-                )
-            
-        return eval_results
+        return topk_items_pred, ground_truth_list
+        
+    def train_epoch(self, batch):
+        users, pos_items, neg_items = batch
+        users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
+        rec_loss = self.loss(users, pos_items, neg_items)
+        return rec_loss
+    
 
-    def inference(self):
-        pass
-
-
-class ColdItemStartTrainer(RecommendTrainer):
+class ColdItemStartTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         if len(rec_models) == 1:
@@ -389,134 +421,38 @@ class ColdItemStartTrainer(RecommendTrainer):
         else:
             self.cold_rec_models = rec_models
 
-    def loss(self, users, pos_items, neg_items):
+    def loss(self, warm_items, side_info):
         # # template
-        # loss = self.cf_model(users, pos_items, neg_items)
+        # loss = self.cold_rec_model(warm_items, side_info)
         # return loss
         raise NotImplementedError
     
-    def get_pretrained_users_and_items_embedding(self):
+    def get_pretrained_users_and_cold_items_embedding(self):
         """
-        return: users_emb, items_emb
+        return: users_emb, cold_items_emb
         """
         raise NotImplementedError
-
-    def fit(self):
-        if not self.is_init:
-            self.init_model()
-        self.cf_model.train()
-        total_loss = 0
-        topk_list = np.array(self.rec_metrics.topk)
-        topk_idx = np.argmin(topk_list)
-        max_ndcg = -1.0  # fisrt test or validation stage will save model
-        epochs_no_improve = 0
-        
-        self.log(f"Starting training ...", mode='train')
-        for epoch in range(self.cf_model.current_epoch, self.num_epochs):
-            epoch_loss = 0
-            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for training
-            for batch in tqdm.tqdm(self.train_loader, desc="Training"):
-                users, pos_items, neg_items = batch
-                users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
-                
-                self.optimizer.zero_grad()
-                cf_loss = self.loss(users, pos_items, neg_items)
-                cf_loss.backward()
-                # gradient clipping
-                if self.max_grad_norm:
-                    torch.nn.utils.clip_grad_norm_(self.cf_model.parameters(), max_norm=self.max_grad_norm)
-                self.optimizer.step()
-                epoch_loss += cf_loss.cpu().item()
-
-            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - Loss: {epoch_loss / len(self.train_loader)}", mode='train')
-            if self.args['tensorboard']:
-                self.writer.add_scalar('train/loss', epoch_loss, epoch + 1)
-            total_loss += epoch_loss
-            
-            self.cf_model.current_epoch = epoch + 1
-            self.overall_gradient_norm(log=True)
-            
-            if (epoch + 1) % self.eval_interval == 0:
-                # validation or test
-                if self.dataset_config.get("valid_dataset", False):
-                    metrics = self.evaluate()
-                else:
-                    metrics = self.test()
-                    
-                if metrics["ndcg"][topk_idx] > max_ndcg:
-                    # better performance on min topk ndcg
-                    max_ndcg = metrics["ndcg"][topk_idx]
-                    epochs_no_improve = 0
-                    # save model checkpoint
-                    self.cf_model.save()
-                    # save the best metrics
-                    if self.dataset_config.get("valid_dataset", False):
-                        self.save_best_metrics(metrics, mode='valid')
-                    else:
-                        self.save_best_metrics(metrics, mode='test')
-                else:
-                    epochs_no_improve += 1
-                    
-                if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
-                    self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
-                    break
-                
-        return total_loss / self.num_epochs
-        
-    def test(self):
-        if not self.is_init:
-            self.init_model()
-        self.cf_model.eval()
-        with torch.no_grad():
-            self.log(f"Starting testing ...", mode='test')
-            
-            pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
-            self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
-            topk_items_pred = []
-            ground_truth_list = []
-            for batch in tqdm.tqdm(self.test_loader, desc="Testing"):
-                users, pos_items, ground_truth = batch
-                
-                topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=pos_items)  # length == len(topk)
-                ground_truth_list.extend(ground_truth)
-                topk_items_pred.extend(topk_items_ids)
-            
-            test_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {test_results['precision'][i]:.4f}, Recall: {test_results['recall'][i]:.4f}, NDCG: {test_results['ndcg'][i]:.4f}",
-                    mode='test'
-                )
-            
-        return test_results
     
-    def evaluate(self):
-        if not self.is_init:
-            self.init_model()
-        # alias validation
-        self.cf_model.eval()
-        with torch.no_grad():
-            self.log(f"Starting validation ...", mode='eval')
+    def ranking(self, data_loader=None, desc="Testing"):
+        """
+        data_loader: test_loader or valid_loader
+        """
+        pretrained_user_emb, pretrained_cold_item_emb = self.get_pretrained_users_and_cold_items_embedding()
+        self.rec_metrics.build_faiss_index(item_emb=pretrained_cold_item_emb)
+        
+        topk_items_pred = []
+        ground_truth_list = []
+        for batch in tqdm.tqdm(data_loader, desc=desc):
+            users, pos_items, ground_truth = batch
             
-            pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
-            self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
-            topk_items_pred = []
-            ground_truth_list = []
-            for batch in tqdm.tqdm(self.valid_loader, desc="Evaluating"):
-                users, pos_items, ground_truth = batch
-                
-                topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=pos_items)  # length == len(topk)
-                ground_truth_list.extend(ground_truth)
-                topk_items_pred.extend(topk_items_ids)
+            topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=None)  # length == len(topk)
+            ground_truth_list.extend(ground_truth)
+            topk_items_pred.extend(topk_items_ids)
             
-            eval_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {eval_results['precision'][i]:.4f}, Recall: {eval_results['recall'][i]:.4f}, NDCG: {eval_results['ndcg'][i]:.4f}",
-                    mode='eval'
-                )
-            
-        return eval_results
-
-    def inference(self):
-        pass
+        return topk_items_pred, ground_truth_list
+        
+    def train_epoch(self, batch):
+        warm_items, side_info = batch
+        warm_items, side_info = torch.tensor(warm_items).to(self.device), torch.tensor(side_info).to(self.device)
+        rec_loss = self.loss(warm_items, side_info)
+        return rec_loss

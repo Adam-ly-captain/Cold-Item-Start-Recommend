@@ -20,7 +20,8 @@ def init_args():
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use. Available datasets: [baby, gowalla]')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use. Available models: [lightgcn, mdcvae]')
-    parser.add_argument('--task', type=str, default='cf', help='Options: [cf, cf_graph, cold_item_start, both], `both` means cf model is backbone to be trained')
+    parser.add_argument('--task', type=str, default='cf_graph', help='Options: [cf, cf_graph, cold_item_start, both], `both` means cf model is backbone to be trained')
+    parser.add_argument('--eval', type=str, default='cold', help='Options: [cold, both], `both` means evaluate on warm and cold items')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
@@ -59,21 +60,14 @@ if __name__ == "__main__":
     train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
     
     # init pytorch valid and test dataset
-    dataset_version = dataset_config.get("dataset_version", 2)
-    if dataset_version == 1:
-        valid_dataset = dataset_class(dataset_type='valid', **dataset_config)
-        test_dataset = dataset_class(dataset_type='test', **dataset_config)
-    elif dataset_version == 2:
-        # train dataset includes train data, valid data and test data
-        if dataset_config.get("valid_dataset", True):
-            valid_dataset = copy.deepcopy(train_dataset)
-            valid_dataset.switch2valid()
-        else:
-            valid_dataset = None
-        test_dataset = copy.deepcopy(train_dataset)
-        test_dataset.switch2test()
+    if dataset_config.get("valid_dataset", False):
+        valid_dataset = copy.deepcopy(train_dataset)
+        valid_dataset.switch2valid()
     else:
-        raise ValueError(f"Unsupported dataset_version: {dataset_version}")
+        # no valid dataset
+        valid_dataset = None
+    test_dataset = copy.deepcopy(train_dataset)
+    test_dataset.switch2test()
     
     if valid_dataset:
         valid_loader = loader_class(
@@ -101,7 +95,7 @@ if __name__ == "__main__":
         **dataset_config
     )
     test_loader.log("Test data loader initialized. Number of records: {}".format(len(test_loader.dataset)))
-
+        
     # init model instance
     models = []
     if isinstance(model_config.get("model_class_name"), list):

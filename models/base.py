@@ -4,6 +4,7 @@ import torch
 from datetime import datetime
 
 from utils.logger import Logger
+from utils.dataset import build_feature_map
 from utils.activation import get_activation_module, get_activation_module_class
 
 
@@ -198,3 +199,6 @@ class ColdItemStartModel(BaseModel):
                 model_config=None, 
                 **kwargs):
         super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+        
+        self.feature_map, self.feature_cols = build_feature_map(dataset_config=dataset_config)
+        self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])

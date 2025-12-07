@@ -45,7 +45,7 @@ lightgcn:
     # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
     l2_lambda: 0.0001
     early_stopping_patience: 0  # set to 0 to disable early stopping
-    eval_interval: 1000
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: lightgcn_885_2025-12-07_06-44-32_checkpoint
     seed: 2020
@@ -71,5 +71,7 @@ gorec:
     eval_interval: 1000
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
+    num_clusters: 2000
+    cluster_label_file: cluster_labels.npy
     seed: 2022
     device: cuda

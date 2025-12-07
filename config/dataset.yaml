@@ -3,6 +3,7 @@ baby:
     cf_graph_dataset_class_name: BabyGraphDataset
     cf_graph_loader_class_name: BabyGraphDataLoader
     cold_item_start_dataset_class_name: BabyDataset
+    cold_item_start_loader_class_name: BabyDataLoader
     train:
         num_workers: 4
     test:
@@ -11,7 +12,7 @@ baby:
     num_cores: 12
     root_data_path: ./data
     raw_data_path: ./data/baby
-    processed_data_path: ./data/baby
+    preprocessed_data_path: ./data/baby
     train_data_file: train_2.txt
     valid_data_file: val_2.txt
     test_data_file: test_2.txt
@@ -22,13 +23,14 @@ baby:
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     dataset_version: 2  # 1 or 2
-    valid_dataset: False
+    valid_dataset: True
     A_split: False
     A_n_fold: 100
+    user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information
         - {name: image, type: continuous, file: image_feat.npy, dim: 4096}  # feature dim will be calculated automatically
         - {name: text, type: continuous, file: text_feat.npy, dim: 1024}
-    side_info_dim: 5120  # sum of all side info dims
     device: cuda
 
 gowalla:
@@ -43,12 +45,12 @@ gowalla:
     num_cores: 12
     root_data_path: ./data
     raw_data_path: ./data/gowalla
-    processed_data_path: ./data/gowalla
+    preprocessed_data_path: ./data/gowalla
     train_data_file: train.txt
-    valid_data_file: val.txt
+    # valid_data_file: val.txt
     test_data_file: test.txt
-    cold_item_idx_file: cold_item_idx.txt
-    all_num_users: 29097
+    # cold_item_idx_file: cold_item_idx.txt
+    all_num_users: 29858
     all_num_items: 40981
     A_split: False
     A_n_fold: 100

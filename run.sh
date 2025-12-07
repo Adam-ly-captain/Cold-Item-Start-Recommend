@@ -4,7 +4,7 @@
 # tensorboard --logdir logs/runs
 
 # --------------------------- run LightGCN --------------------------------
-# python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard
+python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard
 # python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard --pretrained
 
-python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard
+# python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard

@@ -10,6 +10,7 @@ import os
 
 
 def TSNE_plt(emb, save_fig_name="tsne_item_embeddings.png"):
+    # embeddings: [num_item, emb_dim]
     X = np.concatenate([emb], axis=0)
     labels = np.array([0]*len(emb))
 
@@ -56,6 +57,7 @@ class RecMetrics:
         self.topk = topk 
         self.num_cores = num_cores
         self.multicore = multicore
+        self.metrics_name = ["precision", "recall", "ndcg", "mrr", "hr"]
     
     def build_faiss_index(self, item_emb):
         self.emb_dim = item_emb.shape[-1]  # shape: (batch_size, emb_dim)
@@ -71,13 +73,19 @@ class RecMetrics:
         if not isinstance(self.topk, list):
             self.topk = [self.topk]  # expect int
         
-        assert user_emb.shape[0] == len(pos_items)
         results = []
-        for i in range(user_emb.shape[0]):
-            # search the max score of inner product, suit to bpr loss
-            scores, topk_item_ids = self.faiss_index.search(user_emb[i].reshape(1, -1), k=max(self.topk) + len(pos_items[i]))  # pos items as mask, need to exclude for rating
-            masked_topk_items_ids = [item_id for item_id in topk_item_ids[0] if item_id not in pos_items[i]]  # length >= k
-            results.append(masked_topk_items_ids)
+        if pos_items is not None:
+            assert user_emb.shape[0] == len(pos_items)  # same batch size
+            for i in range(user_emb.shape[0]):
+                # search the max score of inner product, suit to bpr loss
+                scores, topk_item_ids = self.faiss_index.search(user_emb[i].reshape(1, -1), k=max(self.topk) + len(pos_items[i]))  # pos items as mask, need to exclude for rating
+                masked_topk_items_ids = [item_id for item_id in topk_item_ids[0] if item_id not in pos_items[i]]  # length >= k
+                results.append(masked_topk_items_ids)
+        else:
+            # for cold item scenario, no pos_items to mask, only recall cold items
+            scores, topk_item_ids = self.faiss_index.search(user_emb, k=max(self.topk))  # shape: (batch_size, k)
+            for i in range(user_emb.shape[0]):
+                results.append(topk_item_ids[i].tolist())
         return results
     
     def evaluate(self, topk_items_pred, ground_truth_list):
@@ -86,34 +94,40 @@ class RecMetrics:
         if self.multicore:
             with Pool(processes=self.num_cores) as pool:
                 eval_results = pool.map(self.compute, X)
-                reduce_eval_results = {"precision": [0.0] * len(self.topk), "recall": [0.0] * len(self.topk), "ndcg": [0.0] * len(self.topk)}
+                reduce_eval_results = {metric: [0.0] * len(self.topk) for metric in self.metrics_name}
                 for metrics in eval_results:
                     for i, k in enumerate(self.topk):
-                        reduce_eval_results["precision"][i] += metrics["precision"][i]
-                        reduce_eval_results["recall"][i] += metrics["recall"][i]
-                        reduce_eval_results["ndcg"][i] += metrics["ndcg"][i]
+                        for metric in self.metrics_name:
+                            reduce_eval_results[metric][i] += metrics[metric][i]
         else:
             reduce_eval_results = self.compute(X=X)
             
         for i, k in enumerate(self.topk):
-            reduce_eval_results["precision"][i] /= batch_size
-            reduce_eval_results["recall"][i] /= batch_size
-            reduce_eval_results["ndcg"][i] /= batch_size
+            for metric in self.metrics_name:
+                reduce_eval_results[metric][i] /= batch_size
         return reduce_eval_results
     
     def compute(self, X):
-        # X 1D shape: [num_items]
+        """
+        compute metrics for one user
+        
+        X 1D shape: [num_items]
+        """
         topk_items_ids, ground_truth = X
-        eval_results = {"precision": [0.0] * len(self.topk), "recall": [0.0] * len(self.topk), "ndcg": [0.0] * len(self.topk)}
-        result_topk = list(map(lambda x: x in ground_truth, topk_items_ids))  # eg. [True, False, False, ...]
+        eval_results = {metric: [0.0] * len(self.topk) for metric in self.metrics_name}
+        hits_list = list(map(lambda x: x in ground_truth, topk_items_ids))  # eg. [True, False, False, ...]
         for i, k in enumerate(self.topk):
-            topk_hits = sum(result_topk[:k])  # 1D int
+            topk_hits = sum(hits_list[:k])  # 1D int
             precision = self.precision(hits=topk_hits, k=k)
             recall = self.recall(hits=topk_hits, num_items=len(ground_truth))
-            ndcg = self.ndcg(hits=result_topk[:k], k=k, ground_truth=ground_truth)
+            ndcg = self.ndcg(hits=hits_list[:k], k=k, ground_truth=ground_truth)
+            mrr = self.mrr(hits=hits_list[:k], k=k)
+            hr = self.hr(hits=topk_hits)
             eval_results["precision"][i] += precision
             eval_results["recall"][i] += recall
             eval_results["ndcg"][i] += ndcg
+            eval_results["mrr"][i] += mrr
+            eval_results["hr"][i] += hr
         return eval_results
                 
     def ndcg(self, hits, k, ground_truth):
@@ -122,7 +136,7 @@ class RecMetrics:
         """
         assert len(hits) == k
         
-        # only used in recall/ranking task
+        # only used in recall or ranking task
         idcg = 0.0
         max_r = min(k, len(ground_truth))  
         for i in range(max_r):
@@ -143,6 +157,17 @@ class RecMetrics:
     
     def recall(self, hits, num_items):
         return hits / num_items
+    
+    def hr(self, hits):
+        # hit ratio >= recall
+        return 1.0 if hits > 0 else 0.0
+
+    def mrr(self, hits, k):
+        """compute mrr of one sample (one user), shape of hits: 1D"""
+        for i in range(k):
+            if hits[i]:
+                return 1.0 / (i + 1)
+        return 0.0
 
 class NLPMetrics:
 

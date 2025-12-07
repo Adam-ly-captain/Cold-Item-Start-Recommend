@@ -1,19 +1,27 @@
 import numpy as np
 import pandas as pd
+import torch
 
 
-def read_rec_data(data_path):
+def read_rec_data(data_path, build_dataset=False):
     user_hist = {}
+    if build_dataset:
+        user_list = []
     user_set = set()
     item_set = set()
     item_freq = {}
+    data_size = 0
     with open(data_path, "r") as f:
         lines = f.readlines()
         for line in lines:
+            if line.strip() == "":
+                continue
             record = line.strip().split(" ")
             user_id = int(record[0])
             pos_items = record[1:]
             user_set.add(user_id)
+            if build_dataset:
+                user_list.append(user_id)
 
             if user_id not in user_hist:
                 user_hist[user_id] = []
@@ -24,17 +32,24 @@ def read_rec_data(data_path):
                 if item_id not in item_freq:
                     item_freq[item_id] = 0
                 item_freq[item_id] += 1
+            data_size += len(pos_items)
                 
-    return user_set, item_set, user_hist, item_freq
+    if build_dataset:
+        return user_set, item_set, user_hist, item_freq, data_size, user_list
+    else:
+        return user_set, item_set, user_hist, item_freq, data_size
 
 
 def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     """
     dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
     """
-    train_user_set, train_item_set, train_user_hist, _ = read_rec_data(data_path=train_path)
-    valid_user_set, valid_item_set, valid_user_hist, _ = read_rec_data(data_path=valid_path)
-    test_user_set, test_item_set, test_user_hist, _ = read_rec_data(data_path=test_path)
+    train_user_set, train_item_set, train_user_hist, _, train_data_size = read_rec_data(data_path=train_path)
+    if valid_path:
+        valid_user_set, valid_item_set, valid_user_hist, _, valid_data_size = read_rec_data(data_path=valid_path)
+    else:
+        valid_user_set, valid_item_set, valid_user_hist = set(), set(), {}
+    test_user_set, test_item_set, test_user_hist, _, test_data_size = read_rec_data(data_path=test_path)
     
     assert len(train_user_hist) == len(train_user_set), "There are repeated user ids in train dataset"
     assert len(valid_user_hist) == len(valid_user_set), "There are repeated user ids in valid dataset"
@@ -49,21 +64,44 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     for user_id in test_user_hist:
         assert len(test_user_hist[user_id]) > 0, f"The number of the items the test user {user_id} interacted is zero"  
     
-    if task == 'cf':
-        assert len(valid_user_set - train_user_set) == 0, "Some user ids appear in valid set, but not train set"
-        assert len(test_user_set - train_user_set) == 0, "Some user ids appear in test set, but not train set"
-    elif task == 'cold-item-start':
-        assert len(valid_item_set) == len(valid_item_set - train_item_set), "Some item ids appear not only in valid set, but in train set"
-        assert len(test_item_set) == len(test_item_set - train_item_set), "Some item ids appear not only in test set, but in train set"
+    assert len(valid_user_set - train_user_set) == 0, "Some user ids appear only in valid set, not in train set"
+    assert len(test_user_set - train_user_set) == 0, "Some user ids appear only in test set, not in train set"    
+    if task == 'cold-item-start':
+        assert len(valid_item_set) == len(valid_item_set - train_item_set), "Cold item ids appear not only in valid set, but in train set"
+        assert len(test_item_set) == len(test_item_set - train_item_set), "Cold item ids appear not only in test set, but in train set"
+
+    all_user_set = train_user_set.union(valid_user_set).union(test_user_set)
+    num_users = len(all_user_set)
+    for user_id in all_user_set:
+        assert user_id >= 0 and user_id < num_users, f"User id {user_id} is out of range [0, {num_users})"
+    
+    all_item_set = train_item_set.union(valid_item_set).union(test_item_set)
+    num_items = len(all_item_set)
+    for item_id in all_item_set:
+        assert item_id >= 0 and item_id < num_items, f"Item id {item_id} is out of range [0, {num_items})"
+        
+    return {
+        "num_users": num_users,
+        "num_items": num_items,
+        "train_num_users": len(train_user_set),
+        "valid_num_users": len(valid_user_set),
+        "test_num_users": len(test_user_set),
+        "train_num_items": len(train_item_set),
+        "valid_num_items": len(valid_item_set),
+        "test_num_items": len(test_item_set),
+        "train_num_interactions": train_data_size,
+        "valid_num_interactions": valid_data_size,
+        "test_num_interactions": test_data_size
+    }
 
 
 def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_name='baby', save=False, suffix='2'):
     """
     dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
     """
-    train_user_set, train_item_set, train_user_hist, train_item_freq = read_rec_data(data_path=train_path)
-    valid_user_set, valid_item_set, valid_user_hist, valid_item_freq = read_rec_data(data_path=valid_path)
-    test_user_set, test_item_set, test_user_hist, test_item_freq = read_rec_data(data_path=test_path)
+    train_user_set, train_item_set, train_user_hist, train_item_freq, _ = read_rec_data(data_path=train_path)
+    valid_user_set, valid_item_set, valid_user_hist, valid_item_freq, _ = read_rec_data(data_path=valid_path)
+    test_user_set, test_item_set, test_user_hist, test_item_freq, _ = read_rec_data(data_path=test_path)
     
     all_item_freq = {}
     for item_id in train_item_set:
@@ -134,14 +172,15 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
                     new_train_user_hist[user_id] = []
                 new_train_user_hist[user_id].append(item_id)
     
-    save_rec_dataset(
-        train_user_hist=new_train_user_hist, 
-        valid_user_hist=new_valid_user_hist, 
-        test_user_hist=new_test_user_hist, 
-        cold_item_ids=cold_item_ids,
-        dataset_name=dataset_name,
-        suffix=suffix
-    )
+    if save:
+        save_rec_dataset(
+            train_user_hist=new_train_user_hist, 
+            valid_user_hist=new_valid_user_hist, 
+            test_user_hist=new_test_user_hist, 
+            cold_item_ids=cold_item_ids,
+            dataset_name=dataset_name,
+            suffix=suffix
+        )
     
     return new_train_user_hist, new_valid_user_hist, new_test_user_hist
 
@@ -184,3 +223,19 @@ def density(user_hist):
             item_set.add(item)
         hist_items += len(item_list)
     return hist_items / (len(user_hist) * len(item_set))
+
+
+def build_feature_map(dataset_config):
+    feature_map = {}
+    feature_cols = []
+    preprocessed_data_path = dataset_config.get("processed_data_path", "./data/baby")
+    for feature in dataset_config.get("side_info"):
+        item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}")    
+        feature_map[feature['name']] = {
+            "feature": torch.from_numpy(item_feature),
+            "type": feature['type'],
+            "samples": item_feature.shape[0],
+            "dim": item_feature.shape[1]
+        }
+        feature_cols.append(feature['name'])        
+    return feature_map, feature_cols

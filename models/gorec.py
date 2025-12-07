@@ -51,7 +51,6 @@ class DecoderBlock(BaseComponent):
     def __init__(self, input_dim, output_dim):
         super(EncoderBlock, self).__init__()
 
-
         self.linear = nn.Linear(input_dim, output_dim)
         # self.bn = nn.BatchNorm1d(num_features=dim_out, momentum=0.01, eps=0.001)
 
@@ -98,7 +97,7 @@ class GoRec(ColdItemStartModel):
                  model_config=None, 
                  **kwargs):
         super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
-        
+    
         # latent space size
         self.latent = self.model_config.get("latent_dim", 64)
         self.z_size = self.model_config.get("latent_dim", 64)
@@ -106,7 +105,7 @@ class GoRec(ColdItemStartModel):
             latent_dim=self.latent, 
             layer=self.model_config.get("encoder_layer", 0), 
             z_size=self.z_size, 
-            si_dim=self.dataset_config.get("side_info_dim")
+            si_dim=self.side_info_dim
         )
         # self.de_dim_layer = nn.Linear(in_features=si_dim, out_features=si_dim//2)
         # si_dim = si_dim//2
@@ -114,7 +113,7 @@ class GoRec(ColdItemStartModel):
             z_size=self.z_size, 
             latent_dim=self.latent, 
             layer=self.model_config.get("decoder_layer", 0), 
-            si_dim=self.dataset_config.get("side_info_dim")
+            si_dim=self.side_info_dim
         )
         self.dropout = nn.Dropout(p=self.model_config.get("dropout", 0.3))
 

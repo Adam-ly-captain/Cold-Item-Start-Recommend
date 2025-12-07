@@ -32,6 +32,8 @@ baby:
     side_info:  # multi-modal side information
         - {name: image, type: continuous, file: image_feat.npy}  # feature dim will be calculated automatically
         - {name: text, type: continuous, file: text_feat.npy}
+    num_clusters: 2000  # gorec specific config
+    cluster_label_file: cluster_labels.npy  # gorec specific config
     device: cuda
 
 gowalla:

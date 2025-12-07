@@ -71,7 +71,5 @@ gorec:
     eval_interval: 1000
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
-    num_clusters: 2000
-    cluster_label_file: cluster_labels.npy
     seed: 2022
     device: cuda

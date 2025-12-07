@@ -122,6 +122,7 @@ class GoRec(ColdItemStartModel):
         # side_information = torch.tanh(side_information)
         if self.training:
             original = warm
+            side_information = torch.nn.functional.normalize(side_information)
 
             # encode
             mu, log_variances, mu_zgc, log_variances_zgc = self.encoder(warm, side_information)

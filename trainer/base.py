@@ -391,6 +391,7 @@ class CollaborativeFilteringTrainer(RankingRecommendTrainer):
     def ranking(self, data_loader=None, desc="Testing"):
         """
         data_loader: test_loader or valid_loader
+        recommend model is eval mode
         """
         pretrained_user_emb, pretrained_item_emb = self.get_pretrained_users_and_items_embedding()
         self.rec_metrics.build_faiss_index(item_emb=pretrained_item_emb)
@@ -443,7 +444,7 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         topk_items_pred = []
         ground_truth_list = []
         for batch in tqdm.tqdm(data_loader, desc=desc):
-            users, pos_items, ground_truth = batch
+            users, ground_truth = batch
             
             topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=None)  # length == len(topk)
             ground_truth_list.extend(ground_truth)

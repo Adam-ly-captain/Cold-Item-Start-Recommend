@@ -446,9 +446,9 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
                 side_info = torch.cat((side_info, feat), dim=-1)
             return (warm_item_id, side_info)
         elif self.dataset_type == 'valid':
-            return self.valid_user_list[index]
+            return (self.valid_user_list[index], self.valid_user_pos[index])
         else:
-            return self.test_user_list[index]
+            return (self.test_user_list[index], self.test_user_pos[index])
 
     def __len__(self):
         if self.dataset_type == 'train':

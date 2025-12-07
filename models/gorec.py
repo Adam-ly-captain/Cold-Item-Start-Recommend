@@ -163,7 +163,6 @@ class GoRec(ColdItemStartModel):
                 # z = sample_from_normal * variances + mu
                 z =  mu
 
-
             # decode tensor
             rec_warm = self.decoder(z, side_information)
             return rec_warm

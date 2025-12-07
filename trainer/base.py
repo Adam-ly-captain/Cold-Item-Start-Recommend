@@ -453,6 +453,6 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         
     def train_epoch(self, batch):
         warm_items, side_info = batch
-        warm_items, side_info = torch.tensor(warm_items).to(self.device), torch.tensor(side_info).to(self.device)
+        warm_items, side_info = warm_items.to(self.device), side_info.to(self.device)
         rec_loss = self.loss(warm_items, side_info)
         return rec_loss

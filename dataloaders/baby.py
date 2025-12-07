@@ -2,8 +2,8 @@ from .base import ColdItemStartMultiModalDataset, GraphDataset, ContrastiveLearn
 
 
 class BabyDataset(ColdItemStartMultiModalDataset):
-    def __init__(self, task='cf', dataset_type='train', **kwargs):
-        super().__init__(task=task, dataset_type=dataset_type, **kwargs)    
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)    
 
 
 class BabyDataLoader(BaseDataLoader):

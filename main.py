@@ -48,7 +48,6 @@ if __name__ == "__main__":
 
     train_dataset = dataset_class(dataset_type='train', **dataset_config)
     train_loader = loader_class(
-        task=args['task'],
         dataset=train_dataset,
         batch_size=model_config.get("batch_size", 32),
         num_workers=model_config.get("num_workers", 4),
@@ -71,7 +70,6 @@ if __name__ == "__main__":
     
     if valid_dataset:
         valid_loader = loader_class(
-            task=args['task'],
             dataset=valid_dataset,
             batch_size=model_config.get("batch_size", 32),
             num_workers=model_config.get("num_workers", 4),
@@ -85,7 +83,6 @@ if __name__ == "__main__":
         valid_loader = None
         
     test_loader = loader_class(
-        task=args['task'],
         dataset=test_dataset, 
         batch_size=model_config.get("test_batch_size", model_config.get("batch_size", 32)),
         num_workers=model_config.get("num_workers", 4),

@@ -440,12 +440,16 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         if self.dataset_type == 'train':
             # result tuple: (warm_item_id, side_info)
             warm_item_id = self.warm_item_list[index]
-            return (warm_item_id, self.item_id_feature[warm_item_id])
+            warm_side_info = self.get_items_feature([warm_item_id])[0]
+            side_info = torch.tensor([])
+            for feat in warm_side_info.values():
+                side_info = torch.cat((side_info, feat), dim=-1)
+            return (warm_item_id, side_info)
         elif self.dataset_type == 'valid':
             return self.valid_user_list[index]
         else:
             return self.test_user_list[index]
-        
+
     def __len__(self):
         if self.dataset_type == 'train':
             return len(self.warm_item_list)
@@ -462,7 +466,6 @@ class GraphDataset(BaseDataset):
     Incldue graph information
     gowalla dataset
     """
-
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
         

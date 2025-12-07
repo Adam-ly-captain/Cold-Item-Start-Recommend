@@ -428,10 +428,13 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         """
         load pre-trained user and item embeddings from files
         """
+        checkpoint_path = self.dataset_config.get("checkpoint_path", "./results/checkpoints")
         user_embedding_file = self.dataset_config.get("user_embedding_file", "")
         item_embedding_file = self.dataset_config.get("item_embedding_file", "")
-        self.all_user_embedding = torch.load(user_embedding_file)
-        self.all_item_embedding = torch.load(item_embedding_file)
+        pretrained_model_name = user_embedding_file.split("_")[0]
+        embedding_checkpoint_path = f"{checkpoint_path}/{pretrained_model_name}/embeddings"
+        self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}")
+        self.all_item_embedding = torch.load(f"{embedding_checkpoint_path}/{item_embedding_file}")
         
     def __getitem__(self, index):
         if self.dataset_type == 'train':

@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# --------------------------- autodl vpn -----------------------------
+# source /etc/network_turbo
+
 # --------------------------- run tensorboard --------------------------------
 # tensorboard --logdir logs/runs
 

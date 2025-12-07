@@ -26,6 +26,7 @@ baby:
     valid_dataset: True
     A_split: False
     A_n_fold: 100
+    checkpoint_path: ./results/checkpoints
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information

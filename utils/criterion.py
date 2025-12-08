@@ -14,7 +14,8 @@ def get_criterion(criterion_name):
         'klv2': kl_divergence_gaussian_v2,
         'klmean': kl_div_batchmean,
         'bpr': bpr_criterion,
-        'uniformity': uniformity
+        'uniformity': uniformity,
+        'l2': l2_regularization
     }
 
     criterion_func = criterions.get(criterion_name.lower())
@@ -84,6 +85,19 @@ def cross_entropy_criterion(output, target, ignore_index=-100):
 
     return loss
 
+
+def mse_cold_items(rec_emb, src_emb):
+    """
+    Computes the mean squared error (MSE) loss between the recommended embeddings and target embeddings for cold items.
+
+    Args:
+        rec_emb (torch.Tensor): The reconstruction embeddings of shape (batch_size, embedding_dim).
+        src_emb (torch.Tensor): The source embeddings of shape (batch_size, embedding_dim).
+    Returns:
+        torch.Tensor: The computed MSE loss.
+    """
+    loss = torch.nn.functional.mse_loss(rec_emb, src_emb)
+    return loss
 
 def mse_seq(output, target):
     """
@@ -187,7 +201,15 @@ def kl_div_batchmean(input_log_prob, target_prob, logits=False):
     batch_size = input_log_prob.size(0)
     return kl.sum() / batch_size
 
+
 # from https://github.com/HaoyueBai98/GoRec/blob/main/criterion.py
 def uniformity(x):
     x = F.normalize(x, dim=-1)
     return torch.pdist(x, p=2).pow(2).mul(-2).exp().mean().log()
+
+
+def l2_regularization(model):
+    l2_loss = []
+    for name, parameters in model.named_parameters(): 
+        l2_loss.append((parameters ** 2).sum() / 2.0)
+    return sum(l2_loss)

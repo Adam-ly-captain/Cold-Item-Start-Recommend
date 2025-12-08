@@ -96,8 +96,8 @@ class GoRec(ColdItemStartModel):
                  dataset_config=None,
                  model_config=None, 
                  **kwargs):
-        super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
-    
+        super(GoRec, self).__init__(model_name, dataset_config, model_config, **kwargs)
+
         # latent space size
         self.latent = self.model_config.get("latent_dim", 64)
         self.z_size = self.model_config.get("latent_dim", 64)
@@ -120,9 +120,9 @@ class GoRec(ColdItemStartModel):
     def forward(self, warm, side_information, gen_size=10):
         # side_information = self.de_dim_layer(side_information)
         # side_information = torch.tanh(side_information)
+        side_information = torch.nn.functional.normalize(side_information)
         if self.training:
             original = warm
-            side_information = torch.nn.functional.normalize(side_information)
 
             # encode
             mu, log_variances, mu_zgc, log_variances_zgc = self.encoder(warm, side_information)
@@ -132,8 +132,8 @@ class GoRec(ColdItemStartModel):
             variances_zgc = torch.exp(log_variances_zgc * 0.5)
 
             # sample from gaussian
-            sample_from_normal = Variable(torch.randn(len(warm), self.z_size).to(self.env.device), requires_grad=True)
-            sample_from_normal_zgc = Variable(torch.randn(len(warm), self.z_size).to(self.env.device), requires_grad=True)
+            sample_from_normal = Variable(torch.randn(len(warm), self.z_size).to(self.device), requires_grad=True)
+            sample_from_normal_zgc = Variable(torch.randn(len(warm), self.z_size).to(self.device), requires_grad=True)
 
             # shift and scale using mean and variances
             z = sample_from_normal * variances + mu
@@ -147,7 +147,7 @@ class GoRec(ColdItemStartModel):
         else:
             if warm is None:
                 # just sample and decode
-                z = Variable(torch.randn(gen_size, self.z_size).to(self.env.device), requires_grad=False)
+                z = Variable(torch.randn(gen_size, self.z_size).to(self.device), requires_grad=False)
             
             else:
                 mu, log_variances, _, _ = self.encoder(warm, side_information)
@@ -158,7 +158,7 @@ class GoRec(ColdItemStartModel):
                 variances = torch.exp(log_variances * 0.5)
 
                 # sample from gaussian
-                sample_from_normal = Variable(torch.randn(len(warm), self.z_size).to(self.env.device), requires_grad=True)
+                sample_from_normal = Variable(torch.randn(len(warm), self.z_size).to(self.device), requires_grad=True)
 
                 # shift and scale using mean and variances
                 # z = sample_from_normal * variances + mu

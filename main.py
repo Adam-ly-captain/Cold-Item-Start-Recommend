@@ -20,7 +20,7 @@ def init_args():
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use. Available datasets: [baby, gowalla]')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use. Available models: [lightgcn, mdcvae]')
-    parser.add_argument('--task', type=str, default='cf_graph', help='Options: [cf, cf_graph, cold_item_start, both], `both` means cf model is backbone to be trained')
+    parser.add_argument('--task', type=str, default='cf_graph', help='Options: [cf, cf_graph, cold_item_start, cf_cold], `cf_cold` means cf model is backbone to be trained')
     parser.add_argument('--eval', type=str, default='cold', help='Options: [cold, both], `both` means evaluate on warm and cold items')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')

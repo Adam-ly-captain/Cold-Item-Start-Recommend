@@ -30,6 +30,7 @@ class BaseTrainer:
         self.dataset_config = dataset_config
         self.args = kwargs
         
+        self.task = self.args.get("task", "cf_graph")
         self.num_models = len(models)
         if self.args['tensorboard']:
             self.writer = SummaryWriter(log_dir=f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}")
@@ -98,14 +99,14 @@ class BaseTrainer:
     def fit(self):
         if not self.is_init:
             self.init_model()
-        self.models[0].train()
         total_loss = 0
+        epochs_no_improve = 0
+        min_val_loss = float('inf')
 
         self.log(f"Starting training ...", mode='train')
-        min_val_loss = float('inf')
-        epochs_no_improve = 0
         for epoch in range(self.models[0].current_epoch, self.num_epochs):
             epoch_loss = 0
+            self.models[0].train()
             self.train_loader.dataset.build_bpr_samples()  # reset samples for training
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 data, labels = batch
@@ -128,7 +129,7 @@ class BaseTrainer:
             self.models[0].current_epoch = epoch + 1
             
             if (epoch + 1) % self.eval_interval == 0:
-                val_loss = self.evaluate()
+                val_loss = self.valid()
                 self.log(f"Epoch {epoch + 1}/{self.num_epochs} - Validation Loss: {val_loss}", mode='eval')
 
                 if val_loss < min_val_loss:
@@ -145,15 +146,15 @@ class BaseTrainer:
 
         return total_loss / self.num_epochs
 
-    def evaluate(self):
+    def valid(self):
         if not self.is_init_weights:
             self.init_model_weights()
         self.models[0].eval()
         total_loss = 0
 
         with torch.no_grad():
-            self.log(f"Starting evaluation ...", mode='eval')
-            for batch in tqdm.tqdm(self.valid_loader, desc="Evaluating"):
+            self.log(f"Starting validation ...", mode='valid')
+            for batch in tqdm.tqdm(self.valid_loader, desc="Validation"):
                 data, labels = batch
                 data, labels = data.to(self.device), labels.to(self.device)
 
@@ -228,6 +229,31 @@ class RecommendTrainer(BaseTrainer):
             num_cores=dataset_config.get("num_cores", 8)
         )
 
+    def log_metrics(self, metrics, mode='valid'):
+        for i, k in enumerate(self.rec_metrics.topk):
+            self.log(
+                message=f"[Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}, MRR: {metrics['mrr'][i]:.4f}, HR: {metrics['hr'][i]:.4f}",
+                mode=mode
+            )
+    
+    def save_best_metrics(self, metrics, mode='valid', log_file_name=None):
+        dic_path = f"./results/metrics/{self.args.get('model')}"
+        if not os.path.exists(dic_path):
+            os.makedirs(dic_path, exist_ok=True)
+        
+        # tensorboard log
+        if self.args['tensorboard']:
+            for metric, value in metrics.items():
+                for i, k in enumerate(self.rec_metrics.topk):
+                    self.writer.add_scalar(f'{mode}/top-{k}-{metric}', value[i], self.models[0].current_epoch)
+        
+        # local file log
+        log_file_name = log_file_name if log_file_name else f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        with open(f"{dic_path}/{log_file_name}", 'a') as f:
+            for i, k in enumerate(self.rec_metrics.topk):
+                now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}, MRR: {metrics['mrr'][i]:.4f}, HR: {metrics['hr'][i]:.4f}\n")
+
 
 class RankingRecommendTrainer(RecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
@@ -263,7 +289,6 @@ class RankingRecommendTrainer(RecommendTrainer):
     def fit(self):
         if not self.is_init:
             self.init_model()
-        self.rec_model.train()
         total_loss = 0
         topk_list = np.array(self.rec_metrics.topk)
         topk_idx = np.argmin(topk_list)
@@ -273,7 +298,9 @@ class RankingRecommendTrainer(RecommendTrainer):
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.rec_model.current_epoch, self.num_epochs):
             epoch_loss = 0
-            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for training
+            self.rec_model.train()
+            if "cf" in self.task:
+                self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 self.optimizer.zero_grad()
                 rec_loss = self.train_epoch(batch=batch)
@@ -294,7 +321,7 @@ class RankingRecommendTrainer(RecommendTrainer):
             
             if (epoch + 1) % self.eval_interval == 0:
                 if self.dataset_config.get("valid_dataset", False):
-                    metrics = self.evaluate()
+                    metrics = self.valid()
                 else:
                     metrics = self.test()
                     
@@ -325,51 +352,23 @@ class RankingRecommendTrainer(RecommendTrainer):
             self.log(f"Starting testing ...", mode='test')
             topk_items_pred, ground_truth_list = self.ranking(data_loader=self.test_loader, desc="Testing")
             test_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {test_results['precision'][i]:.4f}, Recall: {test_results['recall'][i]:.4f}, NDCG: {test_results['ndcg'][i]:.4f}, MRR: {test_results['mrr'][i]:.4f}, HR: {test_results['hr'][i]:.4f}",
-                    mode='test'
-                )
-            
+            self.log_metrics(test_results, mode='test')
         return test_results
     
-    def evaluate(self):
+    def valid(self):
         if not self.is_init:
             self.init_model()
-        # alias validation
         self.rec_model.eval()
         with torch.no_grad():
-            self.log(f"Starting validation ...", mode='eval')
+            self.log(f"Starting validation ...", mode='valid')
             topk_items_pred, ground_truth_list = self.ranking(data_loader=self.valid_loader, desc="Validation")
             eval_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            for i, k in enumerate(self.rec_metrics.topk):
-                self.log(
-                    message=f"[Results @ Top-{k}] : Precision: {eval_results['precision'][i]:.4f}, Recall: {eval_results['recall'][i]:.4f}, NDCG: {eval_results['ndcg'][i]:.4f}, MRR: {eval_results['mrr'][i]:.4f}, HR: {eval_results['hr'][i]:.4f}",
-                    mode='eval'
-                )
-            
+            self.log_metrics(eval_results, mode='valid')   
         return eval_results
 
     def inference(self):
         pass
     
-    def save_best_metrics(self, metrics, mode='valid'):
-        dic_path = f"./results/metrics/{self.args.get('model')}"
-        if not os.path.exists(dic_path):
-            os.makedirs(dic_path, exist_ok=True)
-        
-        # tensorboard log
-        if self.args['tensorboard']:
-            for metric, value in metrics.items():
-                for i, k in enumerate(self.rec_metrics.topk):
-                    self.writer.add_scalar(f'{mode}/top-{k}-{metric}', value[i], self.models[0].current_epoch)
-        
-        # local file log
-        with open(f"{dic_path}/{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt", 'a') as f:
-            for i, k in enumerate(self.rec_metrics.topk):
-                now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-                f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}, MRR: {metrics['mrr'][i]:.4f}, HR: {metrics['hr'][i]:.4f}\n")
-
 
 class CollaborativeFilteringTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
@@ -430,7 +429,8 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
     
     def get_pretrained_users_and_cold_items_embedding(self):
         """
-        return: users_emb, cold_items_emb
+        return: users_emb, cold_items_emb, idx2item
+        idx2item: dict, {index in cold_items_emb: original item id}
         """
         raise NotImplementedError
     
@@ -438,7 +438,7 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         """
         data_loader: test_loader or valid_loader
         """
-        pretrained_user_emb, pretrained_cold_item_emb = self.get_pretrained_users_and_cold_items_embedding()
+        pretrained_user_emb, pretrained_cold_item_emb, idx2item = self.get_pretrained_users_and_cold_items_embedding()
         self.rec_metrics.build_faiss_index(item_emb=pretrained_cold_item_emb)
         
         topk_items_pred = []
@@ -446,7 +446,8 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         for batch in tqdm.tqdm(data_loader, desc=desc):
             users, ground_truth = batch
             
-            topk_items_ids = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=None)  # length == len(topk)
+            topk_items_indices = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=None)  # length == len(topk)
+            topk_items_ids = [[idx2item[idx] for idx in indices] for indices in topk_items_indices]
             ground_truth_list.extend(ground_truth)
             topk_items_pred.extend(topk_items_ids)
             
@@ -455,5 +456,15 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
     def train_epoch(self, batch):
         warm_items, side_info = batch
         warm_items, side_info = warm_items.to(self.device), side_info.to(self.device)
-        rec_loss = self.loss(warm_items, side_info)
+        # warm item id to item id embedding
+        warm_emb = self.train_loader.dataset.get_pretrained_items_embedding(warm_items).to(self.device)
+        rec_loss = self.loss(warm_emb, side_info)
         return rec_loss
+    
+    def save_best_metrics(self, metrics, mode='valid', log_file_name=None):
+        backbone_name = self.cold_rec_model.backbone_name if hasattr(self.cold_rec_model, 'backbone_name') else ""
+        if backbone_name:
+            log_file_name = f"{self.args.get('model')}_{backbone_name}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        else:
+            log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        return super().save_best_metrics(metrics, mode, log_file_name)

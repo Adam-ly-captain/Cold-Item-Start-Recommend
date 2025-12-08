@@ -5,7 +5,7 @@ import torch
 import math
 
 
-class MDCAVE(BaseModel):
+class MDCVAE(BaseModel):
     
     def __init__(
         self, 
@@ -13,5 +13,5 @@ class MDCAVE(BaseModel):
         dataset_config=None,
         model_config=None
     ):
-        super(MDCAVE, self).__init__(model_name, dataset_config, model_config)
+        super(MDCVAE, self).__init__(model_name, dataset_config, model_config)
         

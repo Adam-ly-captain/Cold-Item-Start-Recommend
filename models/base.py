@@ -202,3 +202,30 @@ class ColdItemStartModel(BaseModel):
         
         self.feature_map, self.feature_cols = build_feature_map(dataset_config=dataset_config)
         self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])
+        self.cf_backbone = self.model_config.get("cf_backbone", True)
+        if self.cf_backbone:
+            self.backbone_name = self.dataset_config.get("user_embedding_file", "").split("_")[0]
+
+    def save(self, checkpoint_file_name="", model_alias_name="", backbone_name=""):
+        checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")
+        if model_alias_name:
+            model_name = model_alias_name
+        else:
+            model_name = self.model_name
+        checkpoint_path = f"{checkpoint_path}/{model_name}/model"
+        if os.path.exists(checkpoint_path) is False:
+            os.makedirs(checkpoint_path, exist_ok=True)
+        if not checkpoint_path.endswith("/"):
+            checkpoint_path += "/"
+        if not checkpoint_file_name:
+            now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+            if self.cf_backbone and self.backbone_name:
+                model_name = f"{model_name}_{self.backbone_name}"
+            checkpoint_file_name = f"{model_name}_{self.dataset_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
+        if not checkpoint_file_name.endswith(".pt"):
+            checkpoint_file_name += ".pt"
+
+        full_path = os.path.join(checkpoint_path, checkpoint_file_name)
+        # Save the model checkpoint
+        torch.save(self.state_dict(), full_path)
+        self.log(f"Model saved to {full_path}")

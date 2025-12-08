@@ -61,6 +61,26 @@ class ContrastiveLearningCollator(BaseCollator):
             all_neg.append(neg_list)
         
         return user_ids, all_pos, all_neg
+    
+    
+class ColdStartItemCollator(BaseCollator):
+    def __init__(self, dataset_type='train'):
+        super().__init__()
+        
+        self.dataset_type = dataset_type
+
+    def __call__(self, batch):
+        if self.dataset_type == 'test' or self.dataset_type == 'valid':
+            user_ids = []
+            all_test_pos = []
+            
+            for user_id, test_pos in batch:
+                user_ids.append(user_id)
+                all_test_pos.append(test_pos)
+            
+            return user_ids, all_test_pos
+        else:
+            return default_collate(batch)
 
 
 class BaseDataLoader(DataLoader):
@@ -328,12 +348,31 @@ class MultiModalDataset(TabularDataset):
             for feature_name in self.feature_map:
                 self.item_id_feature[item_id][feature_name] = self.feature_map[feature_name]['feature'][item_id]
         
-    def get_items_feature(self, item_ids):
-        item_features = [
+    def get_items_feature_dict(self, item_ids):
+        """
+        given a list of item ids, return their side information as a list of dicts
+        e.g. [{feature_name1: feature_value1, feature_name2: feature_value2, ...}, ...]
+        """
+        if isinstance(item_ids, int) or isinstance(item_ids, np.integer):
+            item_ids = [item_ids]
+        items_feature = [
             self.item_id_feature[item_id]
             for item_id in item_ids
         ]
-        return item_features
+        return items_feature
+    
+    def get_items_feature_tensor(self, item_ids, dtype=torch.float32):
+        if isinstance(item_ids, int) or isinstance(item_ids, np.integer):
+            item_ids = [item_ids]
+        items_feature = torch.tensor([])
+        for item_id in item_ids:
+            item_feature = torch.tensor([])
+            for feature_name in self.feature_map:
+                feat_tensor = self.item_id_feature[item_id][feature_name]
+                feat_tensor = feat_tensor.clone().detach().unsqueeze(0)
+                item_feature = torch.cat((item_feature, feat_tensor), dim=-1)
+            items_feature = torch.cat((items_feature, item_feature), dim=0) if items_feature.numel() else item_feature
+        return items_feature  # shape: (num_items, side_info_dim), e.g. (1, 5120)
     
     def sample(self, user_id):
         pos_items = self.user_pos[user_id]
@@ -341,11 +380,11 @@ class MultiModalDataset(TabularDataset):
         
         # uniformly sample
         pos_item_idx = np.random.randint(len(pos_items))
-        pos_item_feature = self.get_items_feature([pos_items[pos_item_idx]])[0]
+        pos_item_feature = self.get_items_feature_tensor([pos_items[pos_item_idx]])[0]
         # k = min(self.neg_k, len(neg_items))
         # sampled_ids = np.random.choice(neg_items, size=k, replace=False)
         sampled_ids = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
-        neg_items_feature = self.get_items_feature(sampled_ids)
+        neg_items_feature = self.get_items_feature_tensor(sampled_ids)
         return (user_id, pos_item_feature, neg_items_feature)
     
     def __getitem__(self, index):
@@ -433,22 +472,28 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         item_embedding_file = self.dataset_config.get("item_embedding_file", "")
         pretrained_model_name = user_embedding_file.split("_")[0]
         embedding_checkpoint_path = f"{checkpoint_path}/{pretrained_model_name}/embeddings"
-        self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}")
-        self.all_item_embedding = torch.load(f"{embedding_checkpoint_path}/{item_embedding_file}")
+        self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}", map_location=self.device)
+        self.all_item_embedding = torch.load(f"{embedding_checkpoint_path}/{item_embedding_file}", map_location=self.device)
+        
+    def get_pretrained_users_embedding(self, user_ids):
+        return self.all_user_embedding[user_ids]    
+    
+    def get_pretrained_items_embedding(self, item_ids):
+        return self.all_item_embedding[item_ids]
         
     def __getitem__(self, index):
         if self.dataset_type == 'train':
             # result tuple: (warm_item_id, side_info)
             warm_item_id = self.warm_item_list[index]
-            warm_side_info = self.get_items_feature([warm_item_id])[0]
-            side_info = torch.tensor([])
-            for feat in warm_side_info.values():
-                side_info = torch.cat((side_info, feat), dim=-1)
+            side_info = self.get_items_feature_tensor(warm_item_id)[0]
             return (warm_item_id, side_info)
         elif self.dataset_type == 'valid':
-            return (self.valid_user_list[index], self.valid_user_pos[index])
+            user_id = self.valid_user_list[index]
+            return (user_id, self.valid_user_pos[user_id])
         else:
-            return (self.test_user_list[index], self.test_user_pos[index])
+            # test stage
+            user_id = self.test_user_list[index]
+            return (user_id, self.test_user_pos[user_id])
 
     def __len__(self):
         if self.dataset_type == 'train':

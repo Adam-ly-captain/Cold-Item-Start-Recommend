@@ -14,9 +14,9 @@ baby:
     raw_data_path: ./data/baby
     preprocessed_data_path: ./data/baby
     train_data_file: train_2.txt
-    valid_data_file: val_2.txt
+    valid_data_file: valid_2.txt
     test_data_file: test_2.txt
-    cold_item_idx_file: cold_item_idx_2.txt
+    cold_item_idx_file: cold_item_idx_2.npy
     all_num_users: 19445
     all_num_items: 7050
     neg_k: 1  # number of negative samples per positive instance
@@ -27,13 +27,15 @@ baby:
     A_split: False
     A_n_fold: 100
     checkpoint_path: ./results/checkpoints
+    # user_embedding_file: vsgcl_uemb_baby.pt
+    # item_embedding_file: vsgcl_iemb_baby.pt
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information
         - {name: image, type: continuous, file: image_feat.npy}  # feature dim will be calculated automatically
         - {name: text, type: continuous, file: text_feat.npy}
     num_clusters: 2000  # gorec specific config
-    cluster_label_file: cluster_labels.npy  # gorec specific config
+    cluster_label_file: cluster_label.npy  # gorec specific config
     device: cuda
 
 gowalla:

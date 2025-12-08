@@ -239,12 +239,12 @@ def density(user_hist):
     return hist_items / (len(user_hist) * len(item_set))
 
 
-def build_feature_map(dataset_config):
+def build_feature_map(dataset_config, dtype='float32'):
     feature_map = {}
     feature_cols = []
     preprocessed_data_path = dataset_config.get("processed_data_path", "./data/baby")
     for feature in dataset_config.get("side_info"):
-        item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}")    
+        item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}", allow_pickle=True).astype(dtype)    
         feature_map[feature['name']] = {
             "feature": torch.from_numpy(item_feature),
             "type": feature['type'],

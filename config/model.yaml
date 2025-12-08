@@ -67,9 +67,10 @@ gorec:
     learning_rate: 0.001
     # weight_decay: 0.0001
     l2_lambda: 0.0001
-    early_stopping_patience: 15  # set to 0 to disable early stopping
-    eval_interval: 1000
+    early_stopping_patience: 0  # set to 0 to disable early stopping
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
+    cf_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2022
     device: cuda

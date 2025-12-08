@@ -92,7 +92,7 @@ class Decoder(BaseComponent):
 
 class GoRec(ColdItemStartModel):
     def __init__(self, 
-                 model_name="lightgcn",
+                 model_name="gorec",
                  dataset_config=None,
                  model_config=None, 
                  **kwargs):

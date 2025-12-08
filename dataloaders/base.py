@@ -367,7 +367,7 @@ class MultiModalDataset(TabularDataset):
         items_feature = torch.tensor([])
         for item_id in item_ids:
             item_feature = torch.tensor([])
-            for feature_name in self.feature_map:
+            for feature_name in self.feature_cols:
                 feat_tensor = self.item_id_feature[item_id][feature_name]
                 feat_tensor = feat_tensor.clone().detach().unsqueeze(0)
                 item_feature = torch.cat((item_feature, feat_tensor), dim=-1)

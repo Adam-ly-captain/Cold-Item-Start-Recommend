@@ -51,6 +51,7 @@ lightgcn:
     seed: 2020
     device: cuda
 
+
 gorec:
     model_class_name: GoRec
     trainer_class_name: GoRecTrainer
@@ -71,6 +72,50 @@ gorec:
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
-    cf_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2022
     device: cuda
+
+
+cvar:
+    model_class_name: CVAR
+    trainer_class_name: CVARTrainer
+    optimizer: adam
+    num_epochs: 1000
+    emb_dim: 64  # embedding dimension trained from backbone model
+    batch_size: 2048
+    weight_init: uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 0.001
+    weight_decay: 1e-6
+    l2_coeff: 1e-4
+    early_stopping_patience: 0  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: cvar.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2022
+    device: cuda
+
+
+deepfm:
+    model_class_name: DeepFactorizationMachineModel
+    trainer_class_name: CVARTrainer
+    optimizer: adam
+    num_epochs: 1000
+    emb_dim: 16
+    dropout: 0.2
+    mlp_dims: [16, 16, 1]
+    batch_size: 2048
+    weight_init: xavier_uniform
+    learning_rate: 0.001
+    weight_decay: 1e-6
+    early_stopping_patience: 0  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: deepfm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2022
+    device: cuda
+

@@ -8,7 +8,15 @@ from utils.dataset import build_feature_map
 from utils.activation import get_activation_module, get_activation_module_class
 
 
-class MLP(nn.Module):
+class BaseComponent(nn.Module):
+    def __init__(self):
+        super().__init__()
+    
+    def forward(self):
+        raise NotImplementedError("Subclasses should implement this method.")
+
+
+class MLP(BaseComponent):
     def __init__(self, input_dim, hidden_dim, act_class=nn.ReLU, dropout=0.0, use_bn=False, **kwargs):
         super().__init__(**kwargs)
         
@@ -36,18 +44,27 @@ class MLP(nn.Module):
                     layers.append(nn.Dropout(dropout))
 
         self.mlp = nn.Sequential(*layers)
-            
     
     def forward(self, x):
         return self.mlp(x)
-
-
-class BaseComponent(nn.Module):
-    def __init__(self):
-        super().__init__()
     
-    def forward(self):
-        raise NotImplementedError("Subclasses should implement this method.")
+
+class FactorizationMachine(BaseComponent):
+
+    def __init__(self, reduce_sum=True):
+        super().__init__()
+        self.reduce_sum = reduce_sum
+
+    def forward(self, x):
+        """
+        :param x: Float tensor of size `(batch_size, num_fields, embed_dim)`
+        """
+        square_of_sum = torch.sum(x, dim=1) ** 2
+        sum_of_square = torch.sum(x ** 2, dim=1)
+        ix = square_of_sum - sum_of_square
+        if self.reduce_sum:
+            ix = torch.sum(ix, dim=1, keepdim=True)
+        return 0.5 * ix
 
 
 class BaseModel(nn.Module):
@@ -65,7 +82,7 @@ class BaseModel(nn.Module):
         self.dataset_name = self.args['dataset']
         self.current_epoch = 0
     
-    def _init_weight(self, std=0.1, method="xavier_uniform"):
+    def _init_weight(self, mean=0, std=0.1, method="xavier_uniform"):
         # init model weights
         if method == "xavier_uniform":
             for m in self.modules():
@@ -78,11 +95,19 @@ class BaseModel(nn.Module):
         elif method == "normal":
             for m in self.modules():
                 if isinstance(m, nn.Linear):
-                    nn.init.normal_(m.weight, std=std)
+                    nn.init.normal_(m.weight, mean=mean, std=std)
                     if m.bias is not None:
                         nn.init.zeros_(m.bias)
                 elif isinstance(m, nn.Embedding):
-                    nn.init.normal_(m.weight, std=std)
+                    nn.init.normal_(m.weight, mean=mean, std=std)
+        elif method == "uniform":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    nn.init.uniform_(m.weight, a=-std, b=std)
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    nn.init.uniform_(m.weight, a=-std, b=std)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
             
@@ -192,7 +217,19 @@ class CollaborativeFilteringModel(BaseModel):
             self.log(f"Item embedding saved to {full_path}")
 
 
-class ColdItemStartModel(BaseModel):
+class MultiModalModel(BaseModel):
+    def __init__(self, 
+                model_name,
+                dataset_config=None,
+                model_config=None, 
+                **kwargs):
+        super(MultiModalModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+
+        self.feature_map, self.feature_cols = build_feature_map(dataset_config=dataset_config)
+        self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])
+
+
+class ColdItemStartModel(MultiModalModel):
     def __init__(self, 
                 model_name,
                 dataset_config=None,
@@ -200,10 +237,8 @@ class ColdItemStartModel(BaseModel):
                 **kwargs):
         super(ColdItemStartModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
-        self.feature_map, self.feature_cols = build_feature_map(dataset_config=dataset_config)
-        self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])
-        self.cf_backbone = self.model_config.get("cf_backbone", True)
-        if self.cf_backbone:
+        self.warm_backbone = self.model_config.get("warm_backbone", True)
+        if self.warm_backbone:
             self.backbone_name = self.dataset_config.get("user_embedding_file", "").split("_")[0]
 
     def save(self, checkpoint_file_name="", model_alias_name="", backbone_name=""):
@@ -219,8 +254,11 @@ class ColdItemStartModel(BaseModel):
             checkpoint_path += "/"
         if not checkpoint_file_name:
             now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-            if self.cf_backbone and self.backbone_name:
-                model_name = f"{model_name}_{self.backbone_name}"
+            if self.warm_backbone:
+                if backbone_name:
+                    model_name = f"{model_name}_{backbone_name}"
+                else:
+                    model_name = f"{model_name}_{self.backbone_name}"
             checkpoint_file_name = f"{model_name}_{self.dataset_name}_{str(self.current_epoch)}_{now}_checkpoint.pt"
         if not checkpoint_file_name.endswith(".pt"):
             checkpoint_file_name += ".pt"
@@ -229,3 +267,19 @@ class ColdItemStartModel(BaseModel):
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")
+
+
+class MultiModalCTRModel(MultiModalModel):
+    def __init__(self, 
+                model_name,
+                dataset_config=None,
+                model_config=None, 
+                **kwargs):
+        super(MultiModalCTRModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+        
+        self.num_users = self.dataset_config.get("num_users", 0)
+        self.num_items = self.dataset_config.get("num_items", 0)
+        self.item_id_feat_name = self.dataset_config.get("item_id_feat_name", "item_id")
+        self.feature_map["user_id"] = {"dim": self.num_users, "type": "sparse", "samples": self.num_users}
+        self.feature_map[self.item_id_feat_name] = {"dim": self.num_items, "type": "sparse", "samples": self.num_items}
+        self.feature_cols = ["user_id", self.item_id_feat_name] + self.feature_cols

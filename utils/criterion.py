@@ -213,3 +213,10 @@ def l2_regularization(model):
     for name, parameters in model.named_parameters(): 
         l2_loss.append((parameters ** 2).sum() / 2.0)
     return sum(l2_loss)
+
+
+# from https://github.com/BestActionNow/CVAR/blob/main/model/warm.py
+def wasserstein(mean1, log_v1, mean2, log_v2):
+    p1 = torch.sum(torch.pow(mean1 - mean2, 2), 1)
+    p2 = torch.sum(torch.pow(torch.sqrt(torch.exp(log_v1)) - torch.sqrt(torch.exp(log_v2)), 2), 1)
+    return torch.sum(p1 + p2).mean()

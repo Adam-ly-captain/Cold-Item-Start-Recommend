@@ -37,7 +37,7 @@ class BaseTrainer:
         self.device = model_config.get("device", "cpu")
         self.beta1 = self.model_config.get("beta1", 0.9)
         self.beta2 = self.model_config.get("beta2", 0.999)
-        self.weight_decay = model_config.get("weight_decay", 0.0)
+        self.weight_decay = float(model_config.get("weight_decay", 0.0))
         self.learning_rate = model_config.get("learning_rate", 0.001)
         self.batch_size = model_config.get("batch_size", 128)
         self.criterion = get_criterion(model_config.get("criterion", 'bce'))
@@ -66,12 +66,14 @@ class BaseTrainer:
             self.log(f"load successfully and parameters count: {all_parameters}")
         else:
             init_method = self.model_config.get("weight_init", "")
+            mean = self.model_config.get("weight_init_mean", 0)
+            std = self.model_config.get("weight_init_std", 0.1)
             if init_method:
                 for i in range(self.num_models):
                     if isinstance(init_method, list):
-                        self.models[i]._init_weight(method=init_method[i])
+                        self.models[i]._init_weight(method=init_method[i], mean=mean, std=std)
                     else:
-                        self.models[i]._init_weight(method=init_method)
+                        self.models[i]._init_weight(method=init_method, mean=mean, std=std)
                 self.log(f"init weight of model params using `{init_method}` method")
         
         # get optimizer
@@ -383,7 +385,7 @@ class CollaborativeFilteringTrainer(RankingRecommendTrainer):
     
     def get_pretrained_users_and_items_embedding(self):
         """
-        return: users_emb, items_emb
+        return: all_users_emb, all_items_emb
         """
         raise NotImplementedError
     
@@ -420,6 +422,9 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
             self.cold_rec_model = rec_models[0]
         else:
             self.cold_rec_models = rec_models
+            
+        self.cold_item_list = self.train_loader.dataset.cold_item_list
+        self.idx2item = {i: item_id for i, item_id in enumerate(self.cold_item_list)}
 
     def loss(self, warm_items, side_info):
         # # template
@@ -427,10 +432,10 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         # return loss
         raise NotImplementedError
     
-    def get_pretrained_users_and_cold_items_embedding(self):
+    def get_pretrained_users_and_cold_items_embedding(self, cold_items_side_info):
         """
-        return: users_emb, cold_items_emb, idx2item
-        idx2item: dict, {index in cold_items_emb: original item id}
+        args: cold_items_side_info: side information tensor for all cold items
+        return: all_users_emb, all_cold_items_emb
         """
         raise NotImplementedError
     
@@ -438,7 +443,8 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         """
         data_loader: test_loader or valid_loader
         """
-        pretrained_user_emb, pretrained_cold_item_emb, idx2item = self.get_pretrained_users_and_cold_items_embedding()
+        cold_items_side_info = self.train_loader.dataset.get_items_feature_tensor(self.cold_item_list).to(self.device)
+        pretrained_user_emb, pretrained_cold_item_emb = self.get_pretrained_users_and_cold_items_embedding(cold_items_side_info)
         self.rec_metrics.build_faiss_index(item_emb=pretrained_cold_item_emb)
         
         topk_items_pred = []
@@ -447,7 +453,7 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
             users, ground_truth = batch
             
             topk_items_indices = self.rec_metrics.topk_ranking(user_emb=pretrained_user_emb[users], pos_items=None)  # length == len(topk)
-            topk_items_ids = [[idx2item[idx] for idx in indices] for indices in topk_items_indices]
+            topk_items_ids = [[self.idx2item[idx] for idx in indices] for indices in topk_items_indices]
             ground_truth_list.extend(ground_truth)
             topk_items_pred.extend(topk_items_ids)
             
@@ -468,3 +474,14 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         else:
             log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
         return super().save_best_metrics(metrics, mode, log_file_name)
+
+
+class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ColdItemStartBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        
+        self.get_pretrained_users_and_items_embedding()
+    
+    def get_pretrained_users_and_items_embedding(self):
+        self.all_users_emb = self.train_loader.dataset.all_user_embedding
+        self.all_items_emb = self.train_loader.dataset.all_item_embedding

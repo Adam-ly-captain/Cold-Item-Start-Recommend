@@ -192,6 +192,7 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
             valid_user_hist=new_valid_user_hist, 
             test_user_hist=new_test_user_hist, 
             cold_item_ids=cold_item_ids,
+            all_item_freq=all_item_freq,
             dataset_name=dataset_name,
             suffix=suffix
         )
@@ -199,7 +200,7 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
     return new_train_user_hist, new_valid_user_hist, new_test_user_hist
 
 
-def save_rec_dataset(train_user_hist, valid_user_hist, test_user_hist, cold_item_ids, dataset_name='baby', suffix='1'):
+def save_rec_dataset(train_user_hist, valid_user_hist, test_user_hist, cold_item_ids, all_item_freq, dataset_name='baby', suffix='1'):
     with open(f'{dataset_name}/train_{suffix}.txt', 'w') as f:
         for user_id in train_user_hist:
             line_text = str(user_id) + ' '
@@ -223,7 +224,18 @@ def save_rec_dataset(train_user_hist, valid_user_hist, test_user_hist, cold_item
                 line_text += str(item_id) + ' '
                 
             f.write(line_text.strip() + '\n')
-            
+    
+    # sort by item id
+    sorted_item_freq = dict(sorted(all_item_freq.items(), key=lambda x: x[0]))
+    # normalize frequency
+    max_freq = max(sorted_item_freq.values())
+    min_freq = min(sorted_item_freq.values())
+    # save item frequency
+    np.save(f'{dataset_name}/item_freq_{suffix}.npy', np.array([
+        (sorted_item_freq[item_id] - min_freq) / (max_freq - min_freq) 
+        for item_id in sorted_item_freq
+    ]))
+    
     # save cold item index
     np.save(f'{dataset_name}/cold_item_idx_{suffix}.npy',np.array(cold_item_ids))
 
@@ -244,12 +256,15 @@ def build_feature_map(dataset_config, dtype='float32'):
     feature_cols = []
     preprocessed_data_path = dataset_config.get("processed_data_path", "./data/baby")
     for feature in dataset_config.get("side_info"):
-        item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}", allow_pickle=True).astype(dtype)    
-        feature_map[feature['name']] = {
-            "feature": torch.from_numpy(item_feature),
-            "type": feature['type'],
-            "samples": item_feature.shape[0],
-            "dim": item_feature.shape[1]
-        }
-        feature_cols.append(feature['name'])        
+        if feature['use']:
+            item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}", allow_pickle=True).astype(dtype)
+            if len(item_feature.shape) == 1:
+                item_feature = np.expand_dims(item_feature, axis=1)  # [num_items, 1]
+            feature_map[feature['name']] = {
+                "feature": torch.from_numpy(item_feature),
+                "type": feature['type'],
+                "samples": item_feature.shape[0],
+                "dim": item_feature.shape[1]
+            }
+            feature_cols.append(feature['name'])      
     return feature_map, feature_cols

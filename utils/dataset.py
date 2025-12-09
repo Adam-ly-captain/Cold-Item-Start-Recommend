@@ -134,6 +134,7 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
             all_item_freq[item_id] = 0
         all_item_freq[item_id] += test_item_freq[item_id]
         
+    # split dataset by item frequency, not shuffle randomly
     sorted_item_freq = dict(sorted(all_item_freq.items(), key=lambda x: x[1]))
     cold_item_ids = list(sorted_item_freq.keys())[:int(len(sorted_item_freq) * 0.2)]
     val_item_ids = cold_item_ids[:len(cold_item_ids) // 2]

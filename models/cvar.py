@@ -14,6 +14,7 @@ class CVAR(ColdItemStartModel):
         super(CVAR, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
         self.emb_dim = self.model_config.get("emb_dim", 16)
+        self.latent_dim = self.model_config.get("latent_dim", 128)  # also as dim of `z`
         self.build()
 
     def build(self):
@@ -32,11 +33,11 @@ class CVAR(ColdItemStartModel):
             else:
                 raise ValueError('illegal feature type for warm: {}'.format(feature_col))
             
-        self.mean_encoder = nn.Linear(self.emb_dim, self.emb_dim)
-        self.log_v_encoder = nn.Linear(self.emb_dim, self.emb_dim)
-        self.mean_encoder_p = nn.Linear(self.output_emb_size, self.emb_dim)
-        self.log_v_encoder_p = nn.Linear(self.output_emb_size, self.emb_dim)
-        self.decoder = nn.Linear(1 + self.emb_dim, self.emb_dim)
+        self.mean_encoder = nn.Linear(self.emb_dim, self.latent_dim)
+        self.log_v_encoder = nn.Linear(self.emb_dim, self.latent_dim)
+        self.mean_encoder_p = nn.Linear(self.output_emb_size, self.latent_dim)
+        self.log_v_encoder_p = nn.Linear(self.output_emb_size, self.latent_dim)
+        self.decoder = nn.Linear(1 + self.latent_dim, self.emb_dim)
         return
 
     def init_all(self):

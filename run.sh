@@ -1,23 +1,23 @@
 #!/bin/bash
 
 # --------------------------- autodl vpn -----------------------------
-# source /etc/network_turbo
+source /etc/network_turbo
 
 # --------------------------- run tensorboard --------------------------------
-# tensorboard --logdir logs/runs
+tensorboard --logdir logs/runs
 
 # --------------------------- run LightGCN --------------------------------
-# python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard --pretrained
+python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard --pretrained
 
-# python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard
+python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard
 
 
 # --------------------------- run GoRec --------------------------------
-# python main.py --model gorec --dataset baby --task cold_item_start --mode train --tensorboard
+python main.py --model gorec --dataset baby --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CVAR --------------------------------
-# python main.py --model cvar --dataset baby --task cold_item_start --mode train
+python main.py --model cvar --dataset baby --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CVAE --------------------------------

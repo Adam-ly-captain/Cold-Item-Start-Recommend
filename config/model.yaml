@@ -83,13 +83,14 @@ cvar:
     optimizer: adam
     num_epochs: 1000
     emb_dim: 64  # embedding dimension trained from backbone model
+    latent_dim: 64  # latent dimension in CVAR
     batch_size: 2048
     weight_init: uniform
     # weight_init_mean: 0.01  # normal init mean
     weight_init_std: 0.01
     learning_rate: 0.001
     weight_decay: 1e-6
-    l2_coeff: 1
+    l2_coeff: 0.5
     early_stopping_patience: 20  # set to 0 to disable early stopping
     eval_interval: 2
     checkpoint_path: ./results/checkpoints

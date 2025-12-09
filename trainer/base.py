@@ -34,7 +34,7 @@ class BaseTrainer:
         self.task = self.args.get("task", "cf_graph")
         self.num_models = len(models)
         if self.args['tensorboard']:
-            self.tensorboard_log_dir = f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
+            self.tensorboard_log_dir = f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}/{self.args['dataset']}/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
             self.writer = SummaryWriter(log_dir=self.tensorboard_log_dir)
             self.save_model_dataset_config()
         self.device = model_config.get("device", "cpu")
@@ -254,20 +254,20 @@ class RecommendTrainer(BaseTrainer):
             num_cores=dataset_config.get("num_cores", 8)
         )
 
-    def log_metrics(self, metrics, mode='valid'):
+    def log_metrics(self, metrics, mode="valid"):
         for i, k in enumerate(self.rec_metrics.topk):
             self.log(
                 message=f"[Results @ Top-{k}] : Precision: {metrics['precision'][i]:.4f}, Recall: {metrics['recall'][i]:.4f}, NDCG: {metrics['ndcg'][i]:.4f}, MRR: {metrics['mrr'][i]:.4f}, HR: {metrics['hr'][i]:.4f}",
                 mode=mode
             )
     
-    def save_best_metrics(self, metrics, mode='valid', log_file_name=None):
+    def save_best_metrics(self, metrics, mode="valid", log_file_name=None):
         dic_path = f"./results/metrics/{self.args.get('model')}"
         if not os.path.exists(dic_path):
             os.makedirs(dic_path, exist_ok=True)
         
         # tensorboard log
-        if self.args['tensorboard']:
+        if self.args["tensorboard"]:
             for metric, value in metrics.items():
                 for i, k in enumerate(self.rec_metrics.topk):
                     self.writer.add_scalar(f'{mode}/top-{k}-{metric}', value[i], self.models[0].current_epoch)
@@ -378,10 +378,7 @@ class RankingRecommendTrainer(RecommendTrainer):
                     epochs_no_improve = 0
                     # save model checkpoint
                     self.best_model_path = self.rec_model.save()
-                    if self.dataset_config.get("valid_dataset", False):
-                        self.save_best_metrics(metrics, mode='valid')
-                    else:
-                        self.save_best_metrics(metrics, mode='test')
+                    self.save_best_metrics(metrics, mode=mode)
                 else:
                     epochs_no_improve += 1
                     
@@ -394,7 +391,8 @@ class RankingRecommendTrainer(RecommendTrainer):
         
     def test_best_model(self):
         best_model = self.rec_model.load(self.best_model_path)
-        self.test(model=best_model)
+        metrics = self.test(model=best_model)
+        self.save_best_metrics(metrics, mode="test")
         
     def test(self, model=None):
         self.rec_model = model if model else self.rec_model
@@ -402,10 +400,10 @@ class RankingRecommendTrainer(RecommendTrainer):
             self.init_model()
         self.rec_model.eval()
         with torch.no_grad():
-            self.log(f"Starting testing ...", mode='test')
+            self.log(f"Starting testing ...", mode="test")
             topk_items_pred, ground_truth_list = self.ranking(data_loader=self.test_loader, desc="Testing")
             test_results = self.rec_metrics.evaluate(topk_items_pred=topk_items_pred, ground_truth_list=ground_truth_list)
-            self.log_metrics(test_results, mode='test')
+            self.log_metrics(test_results, mode="test")
         return test_results
     
     def valid(self):

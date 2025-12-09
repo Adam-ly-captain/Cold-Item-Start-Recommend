@@ -2,7 +2,6 @@ __pycache__/
 *.png
 *.log
 test.py
-cvae.py
 transformer.py
 results/*
 events.out.*

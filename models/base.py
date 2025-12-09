@@ -108,6 +108,14 @@ class BaseModel(nn.Module):
                         nn.init.zeros_(m.bias)
                 elif isinstance(m, nn.Embedding):
                     nn.init.uniform_(m.weight, a=-std, b=std)
+        elif method == "xavier_normal":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    nn.init.xavier_normal_(m.weight)
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    nn.init.xavier_normal_(m.weight)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
             

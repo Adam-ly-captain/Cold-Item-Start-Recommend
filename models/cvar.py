@@ -30,7 +30,7 @@ class CVAR(ColdItemStartModel):
             elif type == 'dense':
                 self.output_emb_size += size
             else:
-                raise ValueError('illegal feature tpye for warm: {}'.format(feature_col))
+                raise ValueError('illegal feature type for warm: {}'.format(feature_col))
             
         self.mean_encoder = nn.Linear(self.emb_dim, self.emb_dim)
         self.log_v_encoder = nn.Linear(self.emb_dim, self.emb_dim)
@@ -86,15 +86,23 @@ class CVAR(ColdItemStartModel):
             item_embs.append(emb)
             start_dim += dim
         sideinfo_emb = torch.concat(item_embs, dim=1)
+        
+        # encoder
         mean = self.mean_encoder(warm_item_emb)
         log_v = self.log_v_encoder(warm_item_emb)
         mean_p = self.mean_encoder_p(sideinfo_emb)
         log_v_p = self.log_v_encoder_p(sideinfo_emb)
-        reg_term = wasserstein(mean, log_v, mean_p, log_v_p)
+        
+        # gaussian sampling
         z = mean + 1e-4 * torch.exp(log_v * 0.5) * torch.randn(mean.size()).to(self.device)
         z_p = mean_p + 1e-4 * torch.exp(log_v_p * 0.5) * torch.randn(mean_p.size()).to(self.device)
+        
+        # decoder
         pred = self.decoder(torch.concat([z, freq], 1))
         pred_p = self.decoder(torch.concat([z_p, freq], 1))
+        
+        # loss terms
+        reg_term = wasserstein(mean, log_v, mean_p, log_v_p)
         recon_term = torch.square(pred - warm_item_emb).sum(-1).mean()
         return pred_p, reg_term, recon_term
 

@@ -17,4 +17,8 @@
 
 
 # --------------------------- run CVAR --------------------------------
-python main.py --model cvar --dataset baby --task cold_item_start --mode train
+# python main.py --model cvar --dataset baby --task cold_item_start --mode train
+
+
+# --------------------------- run CVAE --------------------------------
+python main.py --model cvae --dataset baby --task cold_item_start --mode train

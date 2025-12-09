@@ -33,12 +33,14 @@ class BaseTrainer:
         self.task = self.args.get("task", "cf_graph")
         self.num_models = len(models)
         if self.args['tensorboard']:
-            self.writer = SummaryWriter(log_dir=f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}")
+            self.tensorboard_log_dir = f"{self.args.get('log_dir', './logs')}/runs/{self.args['model']}-{self.args['dataset']}-{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
+            self.writer = SummaryWriter(log_dir=self.tensorboard_log_dir)
+            self.save_model_dataset_config()
         self.device = model_config.get("device", "cpu")
-        self.beta1 = self.model_config.get("beta1", 0.9)
-        self.beta2 = self.model_config.get("beta2", 0.999)
+        self.beta1 = float(self.model_config.get("beta1", 0.9))
+        self.beta2 = float(self.model_config.get("beta2", 0.999))
         self.weight_decay = float(model_config.get("weight_decay", 0.0))
-        self.learning_rate = model_config.get("learning_rate", 0.001)
+        self.learning_rate = float(model_config.get("learning_rate", 0.001))
         self.batch_size = model_config.get("batch_size", 128)
         self.criterion = get_criterion(model_config.get("criterion", 'bce'))
         self.num_epochs = model_config.get("num_epochs", 10)
@@ -221,6 +223,20 @@ class BaseTrainer:
         if save_to_file:
             Logger().save(message=content, log_file_name=log_file_name, sub_dic_path=sub_dic_path)
 
+    def save_model_dataset_config(self):
+        if not os.path.exists(self.tensorboard_log_dir):
+            os.makedirs(self.tensorboard_log_dir, exist_ok=True)
+        
+        model_name = self.args.get('model')
+        dataset_name = self.args.get('dataset')
+        with open(f"{self.tensorboard_log_dir}/{model_name}_{dataset_name}_config.txt", 'w') as f:
+            f.write("Model Configuration\n")
+            for key, value in self.model_config.items():
+                f.write(f"{key}: {value}\n")
+            f.write("\n********************************\n")
+            f.write("\nDataset Configuration\n")
+            for key, value in self.dataset_config.items():
+                f.write(f"{key}: {value}\n")
 
 class RecommendTrainer(BaseTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):

@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import torch
+import os
 
 
 def read_rec_data(data_path, build_dataset=False):
@@ -109,7 +110,7 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     }
 
 
-def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_name='baby', save=False, suffix='2'):
+def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_name='baby', save=False, plot=False, suffix='2'):
     """
     dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
     """
@@ -196,6 +197,28 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
             dataset_name=dataset_name,
             suffix=suffix
         )
+        print(f"Rebuilt dataset saved to {dataset_name} with suffix {suffix}")
+        
+    # plot item frequency distribution
+    if plot:
+        import matplotlib.pyplot as plt
+        import seaborn as sns
+        
+        if os.path.exists(f'./results/figures/{dataset_name}') is False:
+            os.makedirs(f'./results/figures/{dataset_name}')
+        
+        sns.set_theme(style="darkgrid")
+        item_freq_values = list(all_item_freq.values())
+        plt.figure(figsize=(8, 6))
+        plt.hist(item_freq_values, bins=50, color='blue', alpha=0.7)
+        plt.title('Item Frequency Distribution')
+        plt.xlabel('Frequency')
+        plt.ylabel('Number of Items')
+        plt.yscale('log')
+        plt.savefig(f'./results/figures/{dataset_name}/item_frequency_distribution_{suffix}.png', dpi=300)
+        plt.close()
+
+        print(f"Item frequency distribution plot saved to ./results/figures/{dataset_name}/item_frequency_distribution_{suffix}.png")
     
     return new_train_user_hist, new_valid_user_hist, new_test_user_hist
 

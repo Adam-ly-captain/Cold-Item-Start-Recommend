@@ -99,6 +99,29 @@ cvar:
     device: cuda
 
 
+cvae:
+    model_class_name: CVAE
+    trainer_class_name: CVAETrainer
+    optimizer: adam
+    num_epochs: 1000
+    emb_dim: 64  # embedding dimension trained from backbone model
+    latent_dim: 64  # latent dimension in CVAE
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 0.001
+    weight_decay: 1e-6
+    kl_coeff: 1
+    early_stopping_patience: 0  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: cvae.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2022
+    device: cuda
+
+
 deepfm:
     model_class_name: DeepFactorizationMachineModel
     trainer_class_name: CVARTrainer
@@ -110,7 +133,7 @@ deepfm:
     batch_size: 2048
     weight_init: xavier_uniform
     learning_rate: 0.001
-    weight_decay: 1e-6
+    # weight_decay: 1e-6
     early_stopping_patience: 0  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints

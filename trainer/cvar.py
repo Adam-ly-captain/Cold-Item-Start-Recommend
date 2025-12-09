@@ -1,8 +1,4 @@
 from .base import ColdItemStartBackboneTrainer
-from utils.criterion import uniformity, mse_cold_items, kl_div_batchmean, kl_divergence_gaussian
-
-import torch
-import numpy as np
 
 
 class CVARTrainer(ColdItemStartBackboneTrainer):
@@ -21,4 +17,8 @@ class CVARTrainer(ColdItemStartBackboneTrainer):
     def loss(self, warm_emb, side_info):
         rec_warm, reg_term, recon_term = self.cold_rec_model(warm_emb, side_info)
         loss = recon_term + self.l2_coeff * reg_term
-        return loss
+        return {
+            "loss": loss,
+            "recon_term": recon_term,
+            "reg_term": reg_term
+        }

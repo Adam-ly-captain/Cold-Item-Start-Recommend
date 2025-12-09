@@ -299,24 +299,38 @@ class RankingRecommendTrainer(RecommendTrainer):
         
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.rec_model.current_epoch, self.num_epochs):
-            epoch_loss = 0
+            epoch_loss = {}
             self.rec_model.train()
             if "cf" in self.task:
                 self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 self.optimizer.zero_grad()
                 rec_loss = self.train_epoch(batch=batch)
+                if isinstance(rec_loss, dict):
+                    for k in rec_loss:
+                        if k not in epoch_loss:
+                            epoch_loss[k] = 0
+                        epoch_loss[k] += rec_loss[k].cpu().item()
+                    rec_loss = rec_loss["loss"]
+                else:
+                    if 'loss' not in epoch_loss:
+                        epoch_loss['loss'] = 0
+                    epoch_loss['loss'] += rec_loss.cpu().item()
                 rec_loss.backward()
                 # gradient clipping
                 if self.max_grad_norm:
                     torch.nn.utils.clip_grad_norm_(self.rec_model.parameters(), max_norm=self.max_grad_norm)
                 self.optimizer.step()
-                epoch_loss += rec_loss.cpu().item()
-
-            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - Loss: {epoch_loss / len(self.train_loader)}", mode='train')
+            
+            loss_str = ""
+            for key in epoch_loss:
+                epoch_loss[key] /= len(self.train_loader)
+                loss_str += f"{key}: {epoch_loss[key]:.4f} "
+            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - {loss_str}", mode='train')
             if self.args['tensorboard']:
-                self.writer.add_scalar('train/loss', epoch_loss, epoch + 1)
-            total_loss += epoch_loss
+                for key in epoch_loss:
+                    self.writer.add_scalar(f'train/{key}', epoch_loss[key], epoch + 1)
+            total_loss += epoch_loss['loss']
             
             self.rec_model.current_epoch = epoch + 1
             self.overall_gradient_norm(log=True)
@@ -324,12 +338,20 @@ class RankingRecommendTrainer(RecommendTrainer):
             if (epoch + 1) % self.eval_interval == 0:
                 if self.dataset_config.get("valid_dataset", False):
                     metrics = self.valid()
+                    mode = "valid"
                 else:
                     metrics = self.test()
+                    mode = "test"
                     
+                if self.args['tensorboard']:
+                    for metric in self.rec_metrics.metrics_name:
+                        for i, k in enumerate(self.rec_metrics.topk):
+                            self.writer.add_scalar(f'{mode}/top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
+                
                 if metrics["ndcg"][topk_idx] > max_ndcg:
                     # better performance on min topk ndcg
                     max_ndcg = metrics["ndcg"][topk_idx]
+                    
                     epochs_no_improve = 0
                     # save model checkpoint
                     self.rec_model.save()

@@ -40,4 +40,9 @@ class GoRecTrainer(ColdItemStartBackboneTrainer):
         kl_loss = self.kl_coeff * kl_loss
 
         loss = rec_loss + kl_loss + uni_loss
-        return loss
+        return {
+            "loss": loss,
+            "recon_term": rec_loss,
+            "kl_term": kl_loss,
+            "uni_term": uni_loss
+        }

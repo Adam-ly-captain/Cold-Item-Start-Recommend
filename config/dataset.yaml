@@ -34,7 +34,7 @@ baby:
     side_info:  # multi-modal side information
         - {name: image, type: dense, file: image_feat.npy, use: True}  # feature dim will be calculated automatically
         - {name: text, type: dense, file: text_feat.npy, use: True}
-        - {name: freq, type: continuous, file: item_freq_2.npy, use: True}  # frequency feature, used in CVAR
+        - {name: freq, type: continuous, file: item_freq_2.npy, use: False}  # frequency feature, used in CVAR
     num_clusters: 2000  # gorec specific config
     cluster_label_file: cluster_label.npy  # gorec specific config
     item_id_feat_name: item_id  # used in CTR task

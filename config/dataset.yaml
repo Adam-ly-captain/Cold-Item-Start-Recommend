@@ -31,10 +31,10 @@ baby:
     # item_embedding_file: vsgcl_iemb_baby.pt
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
-    side_info:  # multi-modal side information
-        - {name: image, type: dense, file: image_feat.npy, use: True}  # feature dim will be calculated automatically
+    side_info:  # multi-modal side information, feature dim will be calculated automatically
+        - {name: image, type: dense, file: image_feat.npy, use: True}
         - {name: text, type: dense, file: text_feat.npy, use: True}
-        - {name: freq, type: continuous, file: item_freq_2.npy, use: True}  # frequency feature, used in CVAR
+        - {name: freq, type: continuous, file: item_freq_3.npy, use: True}  # frequency feature, used in CVAR
     num_clusters: 2000  # gorec specific config
     cluster_label_file: cluster_label.npy  # gorec specific config
     item_id_feat_name: item_id  # used in CTR task

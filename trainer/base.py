@@ -4,6 +4,7 @@ from utils.optimizer import get_optimizer
 from utils.metrics import RecMetrics
 
 import os
+import copy
 import tqdm
 import torch
 import numpy as np
@@ -139,7 +140,7 @@ class BaseTrainer:
                 if val_loss < min_val_loss:
                     min_val_loss = val_loss
                     epochs_no_improve = 0
-                    self.models[0].save()
+                    self.best_model_path = self.models[0].save()
                     self.save_best_metrics({'loss': min_val_loss}, mode='valid')
                 else:
                     epochs_no_improve += 1
@@ -147,7 +148,8 @@ class BaseTrainer:
                 if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
                     self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                     break
-
+        
+        self.test_best_model()
         return total_loss / self.num_epochs
 
     def valid(self):
@@ -169,10 +171,11 @@ class BaseTrainer:
 
         return total_loss / len(self.valid_loader)
 
-    def test(self):
+    def test(self, model=None):
+        test_model = model if model else self.models[0]
         if not self.is_init_weights:
             self.init_model_weights()
-        self.models[0].eval()
+        test_model.eval()
         total_loss = 0
 
         with torch.no_grad():
@@ -181,7 +184,7 @@ class BaseTrainer:
                 data, labels = batch
                 data, labels = data.to(self.device), labels.to(self.device)
 
-                output = self.model((data, labels))
+                output = test_model((data, labels))
                 loss = self.criterion(output, labels)
 
                 total_loss += loss.item()
@@ -202,6 +205,10 @@ class BaseTrainer:
             )
         
         return total_norm
+
+    def test_best_model(self):
+        best_model = self.models[0].load(self.best_model_path)
+        self.test(model=best_model)
     
     def save_best_metrics(self, metrics, mode='valid'):
         if self.args['tensorboard']:
@@ -341,7 +348,7 @@ class RankingRecommendTrainer(RecommendTrainer):
             loss_str = ""
             for key in epoch_loss:
                 epoch_loss[key] /= len(self.train_loader)
-                loss_str += f"{key}: {epoch_loss[key]:.4f} "
+                loss_str += f"{key}: {epoch_loss[key]:.4f}  "
             self.log(f"Epoch {epoch + 1}/{self.num_epochs} - {loss_str}", mode='train')
             if self.args['tensorboard']:
                 for key in epoch_loss:
@@ -370,7 +377,7 @@ class RankingRecommendTrainer(RecommendTrainer):
                     
                     epochs_no_improve = 0
                     # save model checkpoint
-                    self.rec_model.save()
+                    self.best_model_path = self.rec_model.save()
                     if self.dataset_config.get("valid_dataset", False):
                         self.save_best_metrics(metrics, mode='valid')
                     else:
@@ -382,9 +389,15 @@ class RankingRecommendTrainer(RecommendTrainer):
                     self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                     break
                 
+        self.test_best_model()       
         return total_loss / self.num_epochs
         
-    def test(self):
+    def test_best_model(self):
+        best_model = self.rec_model.load(self.best_model_path)
+        self.test(model=best_model)
+        
+    def test(self, model=None):
+        self.rec_model = model if model else self.rec_model
         if not self.is_init:
             self.init_model()
         self.rec_model.eval()

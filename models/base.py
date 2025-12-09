@@ -152,6 +152,8 @@ class BaseModel(nn.Module):
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")
+        
+        return full_path
 
     def load_state_dict(self, state_dict, strict = True, assign = False):
         return super().load_state_dict(state_dict, strict, assign)
@@ -275,6 +277,8 @@ class ColdItemStartModel(MultiModalModel):
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")
+        
+        return full_path
 
 
 class MultiModalCTRModel(MultiModalModel):

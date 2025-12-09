@@ -89,9 +89,9 @@ cvar:
     weight_init_std: 0.01
     learning_rate: 0.001
     weight_decay: 1e-6
-    l2_coeff: 1e-4
-    early_stopping_patience: 0  # set to 0 to disable early stopping
-    eval_interval: 1
+    l2_coeff: 1
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 2
     checkpoint_path: ./results/checkpoints
     pretrained_model: cvar.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings

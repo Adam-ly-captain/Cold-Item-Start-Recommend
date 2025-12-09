@@ -204,8 +204,8 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
         import matplotlib.pyplot as plt
         import seaborn as sns
         
-        if os.path.exists(f'./results/figures/{dataset_name}') is False:
-            os.makedirs(f'./results/figures/{dataset_name}')
+        if os.path.exists(f'../results/figures/{dataset_name}') is False:
+            os.makedirs(f'../results/figures/{dataset_name}')
         
         sns.set_theme(style="darkgrid")
         item_freq_values = list(all_item_freq.values())
@@ -215,7 +215,7 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
         plt.xlabel('Frequency')
         plt.ylabel('Number of Items')
         plt.yscale('log')
-        plt.savefig(f'./results/figures/{dataset_name}/item_frequency_distribution_{suffix}.png', dpi=300)
+        plt.savefig(f'../results/figures/{dataset_name}/item_frequency_distribution_{suffix}.png', dpi=300)
         plt.close()
 
         print(f"Item frequency distribution plot saved to ./results/figures/{dataset_name}/item_frequency_distribution_{suffix}.png")

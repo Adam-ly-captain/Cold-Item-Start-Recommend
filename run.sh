@@ -13,7 +13,7 @@
 
 
 # --------------------------- run GoRec --------------------------------
-# python main.py --model gorec --dataset baby --task cold_item_start --mode train
+# python main.py --model gorec --dataset baby --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CVAR --------------------------------

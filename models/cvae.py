@@ -1,5 +1,5 @@
 from .base import ColdItemStartModel
-from utils.criterion import kl_divergence_gaussian_v2, l2_distance_mean
+from utils.criterion import kl_divergence_gaussian_v2, mse_cold_items
 
 import torch
 import torch.nn as nn
@@ -101,7 +101,7 @@ class CVAE(ColdItemStartModel):
 
             # loss terms
             reg_term = kl_divergence_gaussian_v2(mean, log_v, mean_p, log_v_p)
-            recon_term = l2_distance_mean(pred, warm_item_emb)
+            recon_term = mse_cold_items(pred, warm_item_emb)
             return pred, reg_term, recon_term
         else:
             # Use prior p(z|c) for inference

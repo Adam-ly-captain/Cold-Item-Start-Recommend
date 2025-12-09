@@ -15,7 +15,8 @@ def get_criterion(criterion_name):
         'klmean': kl_div_batchmean,
         'bpr': bpr_criterion,
         'uniformity': uniformity,
-        'l2': l2_regularization
+        'l2': l2_regularization,
+        'l2_distance': l2_distance,
     }
 
     criterion_func = criterions.get(criterion_name.lower())
@@ -166,6 +167,14 @@ def euclidean_distance(a, b):
     return torch.sqrt(torch.sum(torch.pow(a - b, exponent=2)))
 
 
+def l2_distance(a, b):
+    return torch.sum(torch.pow(a - b, exponent=2))
+
+
+def l2_distance_mean(a, b):
+    return torch.mean(torch.sum(torch.pow(a - b, exponent=2), dim=-1))
+
+
 def kl_divergence_gaussian(q_mu, q_logvar, p_mu, p_logvar, device='cuda:0'):
     # kl(q||p), q_mu shape = (batch_size, latent_dim)
     q_var = q_logvar.exp().to(device)
@@ -179,11 +188,17 @@ def kl_divergence_gaussian(q_mu, q_logvar, p_mu, p_logvar, device='cuda:0'):
 
 def kl_divergence_gaussian_v2(mu_q, logvar_q, mu_p, logvar_p):
     # KL(q||p) where q, p are diagonal Gaussian distributions
-    return 0.5 * torch.sum(
-        logvar_p - logvar_q +
-        (torch.exp(logvar_q) + (mu_q - mu_p) ** 2) / torch.exp(logvar_p) - 1,
-        dim=1
-    ).mean()
+    # Add numerical stability by clamping logvar
+    logvar_q = torch.clamp(logvar_q, min=-10, max=10)
+    logvar_p = torch.clamp(logvar_p, min=-10, max=10)
+
+    return 0.5 * torch.mean(
+        torch.sum(
+            logvar_p - logvar_q +
+            (torch.exp(logvar_q) + (mu_q - mu_p) ** 2) / torch.exp(logvar_p) - 1,
+            dim=1
+        )
+    )
 
 
 def kl_div_batchmean(input_log_prob, target_prob, logits=False):
@@ -219,4 +234,4 @@ def l2_regularization(model):
 def wasserstein(mean1, log_v1, mean2, log_v2):
     p1 = torch.sum(torch.pow(mean1 - mean2, 2), 1)
     p2 = torch.sum(torch.pow(torch.sqrt(torch.exp(log_v1)) - torch.sqrt(torch.exp(log_v2)), 2), 1)
-    return torch.sum(p1 + p2).mean()
+    return torch.mean(p1 + p2)

@@ -253,6 +253,9 @@ class RecommendTrainer(BaseTrainer):
             multicore=dataset_config.get("multicore", True),
             num_cores=dataset_config.get("num_cores", 8)
         )
+        
+        self.num_users = dataset_config.get("num_users")
+        self.num_items = dataset_config.get("num_items")
 
     def log_metrics(self, metrics, mode="valid"):
         for i, k in enumerate(self.rec_metrics.topk):
@@ -483,6 +486,8 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
     
     def get_pretrained_users_and_cold_items_embedding(self, cold_items_side_info):
         """
+        Invoke this function in inference stage to get all users and cold items embedding
+        
         args: cold_items_side_info: side information tensor for all cold items
         return: all_users_emb, all_cold_items_emb
         """

@@ -123,6 +123,33 @@ cvae:
     device: cuda
 
 
+dropoutnet:
+    ## special config
+    latent_dim: 128  # generate latent vector dimension in DropoutNet
+    hidden_dims: [800, 400]  # hidden layer dimensions in DropoutNet
+    dropout_rate: 0.5  # dropout rate in DropoutNet
+
+    ## common config
+    model_class_name: DropoutNet
+    trainer_class_name: DropoutNetTrainer
+    optimizer: adam
+    backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
+    num_epochs: 1000
+    batch_size: 1024
+    weight_init: truncated_normal  # normal, xavier_normal, xavier_uniform, uniform, truncated_normal, kaiming_uniform, kaiming_normal
+    # weight_init_mean: 0.01  # normal init mean, default is 0.0
+    weight_init_std: 0.01
+    learning_rate: 0.0001
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 2
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: cvae.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2017
+    device: cuda
+
+
 deepfm:
     model_class_name: DeepFactorizationMachineModel
     trainer_class_name: CVARTrainer

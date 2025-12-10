@@ -65,6 +65,15 @@ class FactorizationMachine(BaseComponent):
         if self.reduce_sum:
             ix = torch.sum(ix, dim=1, keepdim=True)
         return 0.5 * ix
+    
+    
+def truncated_normal_(tensor, mean=0, std=1):
+    size = tensor.shape
+    tmp = tensor.new_empty(size + (4,)).normal_()
+    valid = (tmp < 2) & (tmp > -2)
+    ind = valid.max(-1, keepdim=True)[1]
+    tensor.data.copy_(tmp.gather(-1, ind).squeeze(-1))
+    tensor.data.mul_(std).add_(mean)
 
 
 class BaseModel(nn.Module):
@@ -116,13 +125,37 @@ class BaseModel(nn.Module):
                         nn.init.zeros_(m.bias)
                 elif isinstance(m, nn.Embedding):
                     nn.init.xavier_normal_(m.weight)
+        elif method == "kaiming_uniform":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    nn.init.kaiming_uniform_(m.weight, nonlinearity='relu')
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    nn.init.kaiming_uniform_(m.weight, nonlinearity='relu')
+        elif method == "kaiming_normal":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    nn.init.kaiming_normal_(m.weight, nonlinearity='relu')
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    nn.init.kaiming_normal_(m.weight, nonlinearity='relu')
+        elif method == "truncated_normal":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    truncated_normal_(m.weight, mean=mean, std=std)
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    truncated_normal_(m.weight, mean=mean, std=std)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
             
-    def forward(self):
+    def forward(self, *args, **kwargs):
         raise NotImplementedError("Subclasses should implement this method.")
     
-    def inference(self):
+    def inference(self, *args, **kwargs):
         pass
     
     def get_act(self):

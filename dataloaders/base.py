@@ -480,7 +480,7 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
     
     def get_pretrained_items_embedding(self, item_ids):
         return self.all_item_embedding[item_ids]
-        
+    
     def __getitem__(self, index):
         if self.dataset_type == 'train':
             # result tuple: (warm_item_id, side_info)
@@ -502,7 +502,7 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
             return self.valid_num_users
         elif self.dataset_type == 'test':
             return self.test_num_users
-    
+
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py
 class GraphDataset(BaseDataset):

@@ -46,32 +46,9 @@ class DropoutNet(ColdItemStartModel):
         self.phi_v_dim = self.side_info_dim  # item side information
         self.model_select = self.model_config.get("hidden_dims")
         self.rank_out = self.model_config.get("backbone_emb_dim")
-
-        # inputs
-        self.phase = None
-        self.target = None
-        self.eval_trainR = None
-        self.U_pref_tf = None
-        self.V_pref_tf = None
-        self.rand_target_ui = None
-
-        # outputs in the model
-        self.updates = None
-
-        # predictor
-        self.tf_topk_vals = None
-        self.tf_topk_inds = None
-        self.preds_random = None
-        self.tf_latent_topk_cold = None
-        self.tf_latent_topk_warm = None
-        self.eval_preds_warm = None
-        self.eval_preds_cold = None
         
         u_dim = self.rank_in + self.phi_u_dim if self.phi_u_dim > 0 else self.rank_in
         v_dim = self.rank_in + self.phi_v_dim if self.phi_v_dim > 0 else self.rank_in
-
-        # print ('\tu_concat rank=%s' % str(u_dim))
-        # print ('\tv_concat rank=%s' % str(v_dim))
         
         u_dims = [u_dim] + self.model_select
         v_dims = [v_dim] + self.model_select
@@ -82,27 +59,15 @@ class DropoutNet(ColdItemStartModel):
         self.v_emb = nn.Linear(v_dims[-1], self.rank_out)
 
     def encode(self, Vin, Vcontent):
-        
-        # if self.phi_u_dim>0:
-        #     u_concat = torch.cat((Uin, Ucontent), 1)
-        # else:
-        #     u_concat = Uin
-
         if self.phi_v_dim > 0:
             v_concat = torch.cat((Vin, Vcontent), 1)
         else:
             v_concat = Vin
-            
-        # u_out = u_concat
-        # for layer in self.u_layers:
-        #     u_out = layer(u_out)
-        # U_embedding = self.u_emb(u_out)
-        
+
         v_out = v_concat
         for layer in self.v_layers:
             v_out = layer(v_out)
         V_embedding = self.v_emb(v_out)
-        # return U_embedding, V_embedding
         return V_embedding
         
     def forward(self, Vin, Vcontent):

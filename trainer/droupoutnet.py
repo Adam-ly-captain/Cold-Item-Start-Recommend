@@ -20,6 +20,7 @@ class DropoutNetTrainer(ColdItemStartBackboneTrainer):
     def loss(self, warm_emb, side_info):
         warm_emb_train = warm_emb.clone()
         if self.dropout > 0:
+            # set all embeddings of some items to zero with probability dropout
             dropout_mask_indices = torch.randperm(warm_emb.size(0))[:int(self.dropout * warm_emb.size(0))]
             warm_emb_train[dropout_mask_indices] = 0.0
             

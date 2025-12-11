@@ -230,8 +230,25 @@ def l2_regularization(model):
     return sum(l2_loss)
 
 
+def l2_reg_norm(reg, *args):
+    emb_loss = 0
+    for emb in args:
+        emb_loss += torch.norm(emb, p=2)
+    return emb_loss * reg
+
+
 # from https://github.com/BestActionNow/CVAR/blob/main/model/warm.py
 def wasserstein(mean1, log_v1, mean2, log_v2):
     p1 = torch.sum(torch.pow(mean1 - mean2, 2), 1)
     p2 = torch.sum(torch.pow(torch.sqrt(torch.exp(log_v1)) - torch.sqrt(torch.exp(log_v2)), 2), 1)
     return torch.mean(p1 + p2)
+
+
+def info_nce(view1, view2, temperature):
+    view1, view2 = F.normalize(view1, dim=1), F.normalize(view2, dim=1)
+    pos_score = (view1 * view2).sum(dim=-1)
+    pos_score = torch.exp(pos_score / temperature)
+    ttl_score = torch.matmul(view1, view2.transpose(0, 1))
+    ttl_score = torch.exp(ttl_score / temperature).sum(dim=1)
+    cl_loss = -torch.log(pos_score / ttl_score)
+    return torch.mean(cl_loss)

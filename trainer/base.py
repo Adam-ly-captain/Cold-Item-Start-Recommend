@@ -443,6 +443,8 @@ class CollaborativeFilteringTrainer(RankingRecommendTrainer):
     
     def ranking(self, data_loader=None, desc="Testing"):
         """
+        ranking items by faiss index instead of matrix multiplication
+        
         data_loader: test_loader or valid_loader
         recommend model is eval mode
         """

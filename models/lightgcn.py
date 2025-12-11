@@ -40,7 +40,7 @@ class LightGCN(CollaborativeFilteringModel):
 
     def set_graph(self, dataset):
         self.dataset = dataset
-        self.Graph = dataset.getSparseGraph()
+        self.Graph, _ = dataset.getSparseGraph()
         self.__init_weight()
     
         # print("save_txt")

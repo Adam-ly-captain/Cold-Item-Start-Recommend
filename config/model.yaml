@@ -44,11 +44,39 @@ lightgcn:
     learning_rate: 0.001
     # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
     l2_lambda: 0.0001
-    early_stopping_patience: 0  # set to 0 to disable early stopping
-    eval_interval: 1000
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: lightgcn_885_2025-12-07_06-44-32_checkpoint
     seed: 2020
+    device: cuda
+
+
+simgcl:
+    model_class_name: SimGCL
+    trainer_class_name: SimGCLTrainer
+    optimizer: adam
+    num_epochs: 1000
+    latent_dim_rec: 64
+    n_layers: 3
+    tau: 0.2  # temperature
+    eps: 0.3
+    pool: mean
+    decay: 1e-4
+    cl_rate: 0.1
+    l2_lambda: 0.0001
+    batch_size: 2048
+    test_batch_size: 100
+    A_split: False
+    bigdata: False
+    weight_init: xavier_uniform
+    learning_rate: 1e-3
+    # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: simgcl
+    seed: 2022
     device: cuda
 
 

@@ -258,6 +258,8 @@ class CollaborativeFilteringModel(BaseModel):
             # Save item embedding
             torch.save(item_embedding.weight.data, full_path)
             self.log(f"Item embedding saved to {full_path}")
+            
+        return full_path
 
 
 class MultiModalModel(BaseModel):

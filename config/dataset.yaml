@@ -67,6 +67,5 @@ gowalla:
     neg_k: 1  # number of negative samples per positive instance
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
-    dataset_version: 2  # 1 or 2
     valid_dataset: False
     device: cuda

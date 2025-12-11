@@ -516,20 +516,23 @@ class GraphDataset(BaseDataset):
         
         config = self.dataset_config
         self.neg_k = self.dataset_config.get("neg_k", 1)
+        self.valid_dataset = self.dataset_config.get("valid_dataset", False)
+        
         path = self.dataset_config.get("preprocessed_data_path")  # e.g. "./data/gowalla"
         # train or test
         self.log(f'loading [{path}]')
         self.split = config['A_split']
         self.folds = config['A_n_fold']
-        self.mode_dict = {'train': 0, "test": 1}
+        self.mode_dict = {'train': 0, "test": 1, "valid": 2}
         self.mode = self.mode_dict[dataset_type]
         self.n_user = self.dataset_config.get("all_num_users")
         self.m_item = self.dataset_config.get("all_num_items")
         train_file = path + f'/{self.dataset_config.get("train_data_file", "train.txt")}'
-        # TODO: valid dataset
+        valid_file = path + f'/{self.dataset_config.get("valid_data_file", "valid.txt")}'
         test_file = path + f'/{self.dataset_config.get("test_data_file", "test.txt")}'
         self.path = path
         trainUniqueUsers, trainItem, trainUser = [], [], []
+        validUniqueUsers, validItem, validUser = [], [], []
         testUniqueUsers, testItem, testUser = [], [], []
         self.traindataSize = 0
         self.testDataSize = 0
@@ -547,6 +550,21 @@ class GraphDataset(BaseDataset):
         self.trainUniqueUsers = np.array(trainUniqueUsers)
         self.trainUser = np.array(trainUser)
         self.trainItem = np.array(trainItem)
+        
+        if self.valid_dataset:
+            with open(valid_file) as f:
+                for l in f.readlines():
+                    if len(l) > 0:
+                        l = l.strip('\n').split(' ')
+                        items = [int(i) for i in l[1:]]
+                        uid = int(l[0])
+                        validUniqueUsers.append(uid)
+                        validUser.extend([uid] * len(items))
+                        validItem.extend(items)
+                        self.validdataSize += len(items)
+            self.validUniqueUsers = np.array(validUniqueUsers)
+            self.validUser = np.array(validUser)
+            self.validItem = np.array(validItem)
 
         with open(test_file) as f:
             for l in f.readlines():
@@ -566,7 +584,11 @@ class GraphDataset(BaseDataset):
         self.Graph = None
         self.log(f"{self.trainDataSize} interactions for training")
         self.log(f"{self.testDataSize} interactions for testing")
-        self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.testDataSize) / self.n_users / self.m_items}")
+        if self.valid_dataset:
+            self.log(f"{self.validdataSize} interactions for validation")
+            self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.validdataSize + self.testDataSize) / self.n_users / self.m_items}")
+        else:
+            self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.testDataSize) / self.n_users / self.m_items}")
 
         # (users,items), bipartite graph
         self.UserItemNet = csr_matrix((np.ones(len(self.trainUser)), (self.trainUser, self.trainItem)),
@@ -578,6 +600,9 @@ class GraphDataset(BaseDataset):
         # pre-calculate
         self._allPos = self.getUserPosItems(list(range(self.n_user)))
         self._allItems = list(range(self.m_item))
+        
+        if self.valid_dataset:
+            self.__validDict = self.__build_valid()
         self.__testDict = self.__build_test()
         # self.build_neg_items()
         self.sample_strategy = self.dataset_config.get("sample_strategy", "original")
@@ -594,6 +619,10 @@ class GraphDataset(BaseDataset):
     @property
     def trainDataSize(self):
         return self.traindataSize
+    
+    @property
+    def validDict(self):
+        return self.__validDict
     
     @property
     def testDict(self):
@@ -621,7 +650,7 @@ class GraphDataset(BaseDataset):
         col = torch.Tensor(coo.col).long()
         index = torch.stack([row, col])
         data = torch.FloatTensor(coo.data)
-        return torch.sparse.FloatTensor(index, data, torch.Size(coo.shape))
+        return torch.sparse_coo_tensor(index, data, torch.Size(coo.shape))
         
     def getSparseGraph(self):
         self.log("loading adjacency matrix")
@@ -653,6 +682,7 @@ class GraphDataset(BaseDataset):
                 self.log(f"costing {end-s}s, saved norm_mat...")
                 sp.save_npz(self.path + '/s_pre_adj_mat.npz', norm_adj)
 
+            self.norm_adj = norm_adj  # D*A*D
             if self.split == True:
                 self.Graph = self._split_A_hat(norm_adj)
                 self.log("done split matrix")
@@ -660,7 +690,21 @@ class GraphDataset(BaseDataset):
                 self.Graph = self._convert_sp_mat_to_sp_tensor(norm_adj)
                 self.Graph = self.Graph.coalesce().to(self.device)
                 self.log("don't split the matrix")
-        return self.Graph
+        return self.Graph, self.norm_adj
+
+    def __build_valid(self):
+        """
+        return:
+            dict: {user: [items]}
+        """
+        valid_data = {}
+        for i, item in enumerate(self.validItem):
+            user = self.validUser[i]
+            if valid_data.get(user):
+                valid_data[user].append(item)
+            else:
+                valid_data[user] = [item]
+        return valid_data
 
     def __build_test(self):
         """
@@ -810,7 +854,12 @@ class GraphDataset(BaseDataset):
             assert len(self.bpr_samples) == self.trainDataSize, "The number of samples is not equal to train data size"
             # return user_id and the positive and negative items of the user
             return self.bpr_samples[index]
-        else:
+        elif self.mode == 2:
+            assert len(self.validDict) == len(self.validUniqueUsers), "The number of valid users is ambiguous"
+            user_id = self.validUniqueUsers[index]
+            # (valid_user_id, train_user_pos, valid_user_pos)
+            return (user_id, self._allPos[user_id], self.validDict[user_id])
+        elif self.mode == 1:
             assert len(self.testDict) == len(self.testUniqueUsers), "The number of test users is ambiguous"
             user_id = self.testUniqueUsers[index]
             # (test_user_id, train_user_pos, test_user_pos)
@@ -827,11 +876,19 @@ class GraphDataset(BaseDataset):
         change dataset mode to offer train data to dataloader
         """
         self.mode = self.mode_dict['train']
+        
+    def switch2valid(self):
+        """
+        change dataset mode to offer valid data to dataloader
+        """
+        self.mode = self.mode_dict['valid']
     
     def __len__(self):
         if self.mode == 0:
             return self.trainDataSize
-        else:
+        elif self.mode == 2:
+            return len(self.validUniqueUsers)
+        elif self.mode == 1:
             return len(self.testUniqueUsers)
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py

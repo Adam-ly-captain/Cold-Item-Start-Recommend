@@ -1,4 +1,6 @@
 from .lightgcn import LightGCNTrainer
+from .simgcl import SimGCLTrainer
+
 from .gorec import GoRecTrainer
 from .cvar import CVARTrainer
 from .cvae import CVAETrainer

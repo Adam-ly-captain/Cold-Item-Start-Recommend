@@ -1,4 +1,4 @@
 # Cold-Item-Start-Recommend
 
 # TODO
-#  7. vsgcl + gorec 8. CLCRec  10. timer 12. dropoutnet 13. add cold item ids check
+# 8. CLCRec 10. timer 13. add cold item ids check  14. lr scheduler 15. GVAR

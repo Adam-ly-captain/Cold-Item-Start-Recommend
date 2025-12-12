@@ -297,7 +297,7 @@ def build_feature_map(dataset_config, dtype='float32'):
     feature_cols = []
     all_feature = torch.tensor([])
     preprocessed_data_path = dataset_config.get("processed_data_path", "./data/baby")
-    for feature in dataset_config.get("side_info"):
+    for feature in dataset_config.get("side_info", {}):
         if feature['use']:
             item_feature = np.load(f"{preprocessed_data_path}/{feature['file']}", allow_pickle=True).astype(dtype)
             if len(item_feature.shape) == 1:

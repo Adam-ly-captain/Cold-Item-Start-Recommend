@@ -32,3 +32,7 @@ python main.py --model cvae --dataset baby --task cold_item_start --mode train -
 
 # --------------------------- run DropoutNet --------------------------------
 python main.py --model dropoutnet --dataset baby --task cold_item_start --mode train
+
+
+# --------------------------- run CLCRec --------------------------------
+python main.py --model clcrec --dataset baby --task both --mode train

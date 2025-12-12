@@ -2,8 +2,10 @@ baby:
     dataset_name: Amazon-Baby-2018
     cf_graph_dataset_class_name: BabyGraphDataset
     cf_graph_loader_class_name: BabyGraphDataLoader
-    cold_item_start_dataset_class_name: BabyDataset
-    cold_item_start_loader_class_name: BabyDataLoader
+    cold_item_start_dataset_class_name: BabyBackboneDataset
+    cold_item_start_loader_class_name: BabyBackboneDataLoader
+    both_dataset_class_name: BabyEndToEndDataset
+    both_loader_class_name: BabyEndToEndDataLoader
     train:
         num_workers: 4
     test:
@@ -19,7 +21,7 @@ baby:
     cold_item_idx_file: cold_item_idx_2.npy
     all_num_users: 19445
     all_num_items: 7050
-    neg_k: 1  # number of negative samples per positive instance
+    neg_k: 128  # number of negative samples per positive instance (MovieLens-like dataset)
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True

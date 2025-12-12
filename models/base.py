@@ -235,10 +235,10 @@ class CollaborativeFilteringModel(BaseModel):
         if not checkpoint_file_name.endswith(".pt"):
             checkpoint_file_name += ".pt"
 
-        full_path = os.path.join(model_checkpoint_path, checkpoint_file_name)
+        model_full_path = os.path.join(model_checkpoint_path, checkpoint_file_name)
         # Save the model checkpoint
-        torch.save(self.state_dict(), full_path)
-        self.log(f"Model saved to {full_path}")
+        torch.save(self.state_dict(), model_full_path)
+        self.log(f"Model saved to {model_full_path}")
         
         user_embedding = getattr(self, "embedding_user", getattr(self, "user_embedding", None))
         item_embedding = getattr(self, "embedding_item", getattr(self, "item_embedding", None))
@@ -259,7 +259,7 @@ class CollaborativeFilteringModel(BaseModel):
             torch.save(item_embedding.weight.data, full_path)
             self.log(f"Item embedding saved to {full_path}")
             
-        return full_path
+        return model_full_path
 
 
 class MultiModalModel(BaseModel):
@@ -270,7 +270,7 @@ class MultiModalModel(BaseModel):
                 **kwargs):
         super(MultiModalModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
-        self.feature_map, self.feature_cols = build_feature_map(dataset_config=dataset_config)
+        self.feature_map, self.feature_cols, self.all_feature = build_feature_map(dataset_config=dataset_config)
         self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])
 
 

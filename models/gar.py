@@ -295,6 +295,7 @@ class GARMLP(nn.Module):
         return self.mlp(x)
 
 
+# from https://github.com/YuanchenBei/ColdRec/blob/main/model/GAR.py
 class GARv2(ColdItemStartModel):
     def __init__(self,
                 model_name="gar2",

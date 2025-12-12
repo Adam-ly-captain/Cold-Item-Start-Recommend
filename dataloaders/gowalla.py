@@ -5,6 +5,7 @@ class GowallaGraphDataset(GraphDataset):
     def __init__(self, task='cf', dataset_type='train', **kwargs):
         super().__init__(task=task, dataset_type=dataset_type, **kwargs)    
     
+    
 class GowallaDataLoader(BaseDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, **kwargs):

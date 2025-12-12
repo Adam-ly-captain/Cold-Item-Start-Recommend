@@ -1,4 +1,4 @@
-from .base import BackboneDataset, EndToEndDataset, GraphDataset, ContrastiveLearningCollator, ColdStartItemCollator, BaseDataLoader
+from .base import BackboneDataset, EndToEndDataset, BackBoneBPRDataset, GraphDataset, ColdStartItemCollator, BPRDataLoader, ColdItemStartDataLoader
 
 
 class BabyBackboneDataset(BackboneDataset):
@@ -6,8 +6,7 @@ class BabyBackboneDataset(BackboneDataset):
         super().__init__(dataset_type=dataset_type, **kwargs)    
 
 
-
-class BabyBackboneDataLoader(BaseDataLoader):
+class BabyBackboneDataLoader(ColdItemStartDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
@@ -15,17 +14,30 @@ class BabyBackboneDataLoader(BaseDataLoader):
                          collate_fn=collate_fn or ColdStartItemCollator(dataset.get_dataset_type()), **kwargs)
 
 
+class BabyBackboneBPRDataset(BackBoneBPRDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        
+class BabyBackboneBPRDataLoader(BPRDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+
+
 class BabyEndToEndDataset(EndToEndDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
 
-class BabyEndToEndDataLoader(BaseDataLoader):
+class BabyEndToEndDataLoader(BPRDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+                         collate_fn=collate_fn, **kwargs)
 
 
 class BabyGraphDataset(GraphDataset):
@@ -33,10 +45,10 @@ class BabyGraphDataset(GraphDataset):
         super().__init__(dataset_type=dataset_type, **kwargs)    
         
         
-class BabyGraphDataLoader(BaseDataLoader):
+class BabyGraphDataLoader(BPRDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+                         collate_fn=collate_fn, **kwargs)
     

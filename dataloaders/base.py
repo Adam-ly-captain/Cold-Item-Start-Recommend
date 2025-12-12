@@ -107,7 +107,23 @@ class BaseDataLoader(DataLoader):
             
     def get_dataset_config(self):
         return self.dataset_config
-    
+
+
+class BPRDataLoader(BaseDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+
+
+class ColdItemStartDataLoader(BaseDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn or ColdStartItemCollator(dataset.get_dataset_type()), **kwargs)
+
 
 class TabularDataset(BaseDataset):
     """
@@ -492,6 +508,34 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
             return self.test_num_users
 
 
+class ColdItemStartBPRDataset(ColdItemStartMultiModalDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+    def __getitem__(self, index):
+        # result tuple: (user_id, pos_item_id, neg_item_id)
+        if self.dataset_type == 'train':
+            return self.bpr_samples[index]
+        elif self.dataset_type == 'valid':
+            assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
+            user_id = self.valid_user_list[index]
+            # (valid_user_id, train_user_pos, valid_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
+        else:
+            assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
+            user_id = self.test_user_list[index]
+            # (test_user_id, train_user_pos, test_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
+
+    def __len__(self):
+        if self.dataset_type == 'train':
+            return self.train_data_size
+        elif self.dataset_type == 'valid':
+            return self.valid_num_users
+        elif self.dataset_type == 'test':
+            return self.test_num_users
+
+
 class BackboneDataset(ColdItemStartMultiModalDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
@@ -518,32 +562,14 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
         return self.all_item_embedding[item_ids]
 
 
-class EndToEndDataset(ColdItemStartMultiModalDataset):
+class BackBoneBPRDataset(BackboneDataset, ColdItemStartBPRDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+        
 
-    def __getitem__(self, index):
-        # result tuple: (user_id, pos_item_id, neg_item_id)
-        if self.dataset_type == 'train':
-            return self.bpr_samples[index]
-        elif self.dataset_type == 'valid':
-            assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
-            user_id = self.valid_user_list[index]
-            # (valid_user_id, train_user_pos, valid_user_pos)
-            return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
-        else:
-            assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
-            user_id = self.test_user_list[index]
-            # (test_user_id, train_user_pos, test_user_pos)
-            return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
-
-    def __len__(self):
-        if self.dataset_type == 'train':
-            return self.train_data_size
-        elif self.dataset_type == 'valid':
-            return self.valid_num_users
-        elif self.dataset_type == 'test':
-            return self.test_num_users
+class EndToEndDataset(ColdItemStartBPRDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
 
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py

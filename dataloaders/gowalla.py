@@ -1,4 +1,4 @@
-from .base import GraphDataset, ContrastiveLearningCollator, BaseDataLoader
+from .base import GraphDataset, ContrastiveLearningCollator, BaseDataLoader, CFMultiModalDataset
 
 
 class GowallaGraphDataset(GraphDataset):
@@ -11,3 +11,8 @@ class GowallaDataLoader(BaseDataLoader):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=ContrastiveLearningCollator(), **kwargs)
+
+
+class GowallaCFDataset(CFMultiModalDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)

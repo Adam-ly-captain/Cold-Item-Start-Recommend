@@ -317,7 +317,7 @@ class MultiModalDataset(TabularDataset):
         dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
                              self.dataset_config.get("test_data_file", "test.txt")]
         if self.enable_valid:
-            dataset_data_files.insert(1, self.dataset_config.get("valid_data_file", "val.txt"))
+            dataset_data_files.append(self.dataset_config.get("valid_data_file", "val.txt"))
         self.item_list = self.get_all_items()
         self.user_list = self.get_all_users()
         
@@ -329,12 +329,12 @@ class MultiModalDataset(TabularDataset):
         # load validation data
         if self.enable_valid:
             _, _, self.valid_user_pos, _, self.valid_data_size, self.valid_user_list = \
-                read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[1]}", build_dataset=True)
+                read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
             self.valid_num_users = len(self.valid_user_pos) # == len(self.valid_user_list)
         
         # load testing data
         _, _, self.test_user_pos, _, self.test_data_size, self.test_user_list = \
-            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
+            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[1]}", build_dataset=True)
         self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)    
         
     def load_side_info(self):

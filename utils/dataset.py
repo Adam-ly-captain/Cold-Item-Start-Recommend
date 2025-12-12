@@ -94,7 +94,10 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     num_items = len(all_item_set)
     for item_id in all_item_set:
         assert item_id >= 0 and item_id < num_items, f"Item id {item_id} is out of range [0, {num_items})"
-        
+    
+    if num_users != len(train_user_set):
+        print(f"Warning: the number of users in train set ({len(train_user_set)}) is different from the total number of users ({num_users})")
+    
     return {
         "num_users": num_users,
         "num_items": num_items,
@@ -292,6 +295,7 @@ def density(user_hist):
 def build_feature_map(dataset_config, dtype='float32'):
     feature_map = {}
     feature_cols = []
+    all_feature = torch.tensor([])
     preprocessed_data_path = dataset_config.get("processed_data_path", "./data/baby")
     for feature in dataset_config.get("side_info"):
         if feature['use']:
@@ -304,5 +308,6 @@ def build_feature_map(dataset_config, dtype='float32'):
                 "samples": item_feature.shape[0],
                 "dim": item_feature.shape[1]
             }
+            all_feature = torch.cat((all_feature, feature_map[feature['name']]['feature']), dim=1) if all_feature.numel() > 0 else feature_map[feature['name']]['feature']
             feature_cols.append(feature['name'])      
-    return feature_map, feature_cols
+    return feature_map, feature_cols, all_feature

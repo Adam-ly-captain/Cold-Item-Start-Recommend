@@ -1,2 +1,2 @@
-from .baby import BabyGraphDataset, BabyGraphDataLoader, BabyDataLoader, BabyDataset
+from .baby import BabyGraphDataset, BabyGraphDataLoader, BabyBackboneDataLoader, BabyBackboneDataset, BabyEndToEndDataset, BabyEndToEndDataLoader
 from .gowalla import GowallaGraphDataset, GowallaDataLoader

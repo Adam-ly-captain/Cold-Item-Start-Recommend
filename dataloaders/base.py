@@ -167,7 +167,7 @@ class TabularDataset(BaseDataset):
         return list(np.arange(self.all_num_users))
     
     def get_user_pos_items(self, user_id):
-        return self.user_pos[user_id]
+        return self.train_user_pos[user_id]
     
     def get_user_neg_items(self, user_id, shuffle=False):
         if shuffle:
@@ -184,23 +184,22 @@ class TabularDataset(BaseDataset):
             k = self.neg_k
             
         neg_items = []
-        if len(pos_items) == 0:
-            return neg_items
-        if self.m_item - len(pos_items) <= k:
-            return self.get_user_neg_items(user_id=user_id)
-        
-        while True:
-            if k <= len(neg_items):
-                break
+        if len(pos_items) > 0:
+            if self.all_num_items - len(pos_items) <= k:
+                return self.get_user_neg_items(user_id=user_id)
             
-            neg_item_id = np.random.randint(0, self.m_item)
-            if neg_item_id not in pos_items and neg_item_id not in neg_items:
-                neg_items.append(neg_item_id)
+            while True:
+                if k <= len(neg_items):
+                    break
                 
+                neg_item_id = np.random.randint(0, self.all_num_items)
+                if neg_item_id not in pos_items and neg_item_id not in neg_items:
+                    neg_items.append(neg_item_id)
+                    
         return neg_items
     
     def sample(self, user_id):
-        pos_items = self.user_pos[user_id]
+        pos_items = self.train_user_pos[user_id]
         # neg_items = self.user_neg[user_id]
         
         # uniformly sample
@@ -223,7 +222,7 @@ class TabularDataset(BaseDataset):
             
         if strategy == 'full':
             for user_id in unique_users:
-                pos_items = self.user_pos[user_id]
+                pos_items = self.train_user_pos[user_id]
                 for pos_item_id in pos_items:
                     k_neg_items = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
                     if len(k_neg_items) == 1:
@@ -238,7 +237,7 @@ class TabularDataset(BaseDataset):
         elif strategy == 'probabilistic':
             # per-user fixed-size sampling
             for user_id in unique_users:
-                pos_items = self._allPos[user_id]
+                pos_items = self.train_user_pos[user_id]
                 for _ in pos_items:
                     pos_item_id = pos_items[np.random.randint(len(pos_items))]
                     k_neg_items = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
@@ -252,9 +251,10 @@ class TabularDataset(BaseDataset):
                         )
                     
         elif strategy == 'original':
-            users = np.random.randint(0, self.n_users, data_size)
+            # assert self.train_num_users == self.all_num_users, "The number of users in training set is different from the total number of users"
+            users = np.random.randint(0, self.train_num_users, data_size)
             for user_id in users:
-                pos_items = self._allPos[user_id]
+                pos_items = self.train_user_pos[user_id]
                 pos_item_id = pos_items[np.random.randint(len(pos_items))]
                 k_neg_items = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
                 if len(k_neg_items) == 1:
@@ -338,7 +338,7 @@ class MultiModalDataset(TabularDataset):
         self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)    
         
     def load_side_info(self):
-        self.feature_map, self.feature_cols = build_feature_map(self.dataset_config)
+        self.feature_map, self.feature_cols, self.all_feature = build_feature_map(self.dataset_config)
         
         # build item_id to side information mapping
         self.item_id_feature = {}
@@ -374,6 +374,9 @@ class MultiModalDataset(TabularDataset):
             items_feature = torch.cat((items_feature, item_feature), dim=0) if items_feature.numel() else item_feature
         return items_feature  # shape: (num_items, side_info_dim), e.g. (1, 5120)
     
+    def get_all_items_feature_tensor(self):
+        return self.all_feature  # shape: (num_items, side_info_dim)
+    
     def sample(self, user_id):
         pos_items = self.user_pos[user_id]
         # neg_items = self.user_neg[user_id]
@@ -399,7 +402,7 @@ class CFMultiModalDataset(MultiModalDataset):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
     def __getitem__(self, index):
-        # result tuple: (user_id, pos_item_id_and_side_info:dict, neg_item_id_and_side_info:dict)
+        # result tuple: (user_id, pos_item_id, neg_item_id)
         if self.dataset_type == 'train':
             return self.bpr_samples[index]
         elif self.dataset_type == 'valid':
@@ -425,9 +428,6 @@ class CFMultiModalDataset(MultiModalDataset):
 class ColdItemStartMultiModalDataset(MultiModalDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
-        
-        # load pre-trained user and item embeddings
-        self.load_user_item_embedding()
         
     def load_data(self):
         preprocessed_data_path = self.dataset_config.get("preprocessed_data_path", "./data/baby")
@@ -462,24 +462,12 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         _, _, self.test_user_pos, _, self.test_data_size, self.test_user_list = \
             read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
         self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)   
-
-    def load_user_item_embedding(self):
-        """
-        load pre-trained user and item embeddings from files
-        """
-        checkpoint_path = self.dataset_config.get("checkpoint_path", "./results/checkpoints")
-        user_embedding_file = self.dataset_config.get("user_embedding_file", "")
-        item_embedding_file = self.dataset_config.get("item_embedding_file", "")
-        pretrained_model_name = user_embedding_file.split("_")[0]
-        embedding_checkpoint_path = f"{checkpoint_path}/{pretrained_model_name}/embeddings"
-        self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}", map_location=self.device)
-        self.all_item_embedding = torch.load(f"{embedding_checkpoint_path}/{item_embedding_file}", map_location=self.device)
-        
-    def get_pretrained_users_embedding(self, user_ids):
-        return self.all_user_embedding[user_ids]    
     
-    def get_pretrained_items_embedding(self, item_ids):
-        return self.all_item_embedding[item_ids]
+    def get_warm_items_feature_tensor(self):
+        return self.get_items_feature_tensor(self.warm_item_list)
+    
+    def get_cold_items_feature_tensor(self):
+        return self.get_items_feature_tensor(self.cold_item_list)
     
     def __getitem__(self, index):
         if self.dataset_type == 'train':
@@ -498,6 +486,60 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
     def __len__(self):
         if self.dataset_type == 'train':
             return len(self.warm_item_list)
+        elif self.dataset_type == 'valid':
+            return self.valid_num_users
+        elif self.dataset_type == 'test':
+            return self.test_num_users
+
+
+class BackboneDataset(ColdItemStartMultiModalDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+        # load pre-trained user and item embeddings
+        self.load_user_item_embedding()
+        
+    def load_user_item_embedding(self):
+        """
+        load pre-trained user and item embeddings from files
+        """
+        checkpoint_path = self.dataset_config.get("checkpoint_path", "./results/checkpoints")
+        user_embedding_file = self.dataset_config.get("user_embedding_file", "")
+        item_embedding_file = self.dataset_config.get("item_embedding_file", "")
+        pretrained_model_name = user_embedding_file.split("_")[0]
+        embedding_checkpoint_path = f"{checkpoint_path}/{pretrained_model_name}/embeddings"
+        self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}", map_location=self.device)
+        self.all_item_embedding = torch.load(f"{embedding_checkpoint_path}/{item_embedding_file}", map_location=self.device)
+        
+    def get_pretrained_users_embedding(self, user_ids):
+        return self.all_user_embedding[user_ids]    
+    
+    def get_pretrained_items_embedding(self, item_ids):
+        return self.all_item_embedding[item_ids]
+
+
+class EndToEndDataset(ColdItemStartMultiModalDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+    def __getitem__(self, index):
+        # result tuple: (user_id, pos_item_id, neg_item_id)
+        if self.dataset_type == 'train':
+            return self.bpr_samples[index]
+        elif self.dataset_type == 'valid':
+            assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
+            user_id = self.valid_user_list[index]
+            # (valid_user_id, train_user_pos, valid_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
+        else:
+            assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
+            user_id = self.test_user_list[index]
+            # (test_user_id, train_user_pos, test_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
+
+    def __len__(self):
+        if self.dataset_type == 'train':
+            return self.train_data_size
         elif self.dataset_type == 'valid':
             return self.valid_num_users
         elif self.dataset_type == 'test':

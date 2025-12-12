@@ -13,4 +13,5 @@ events.out.*
 .history
 .vscode
 logs/*
-data/*/*.txt
+data/*
+*.zip

@@ -6,7 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-# from https://github.com/Wu-Xi/SimGCL-MixGCF
+# from https://github.com/Coder-Yu/SELFRec/blob/main/model/graph/SimGCL.py
 class SimGCL(CollaborativeFilteringModel):
     def __init__(self, 
                 model_name="simgcl",

@@ -49,6 +49,8 @@ gowalla:
     dataset_name: Gowalla-2018
     cf_graph_dataset_class_name: GowallaGraphDataset
     cf_graph_loader_class_name: GowallaDataLoader
+    cf_dataset_class_name: GowallaCFDataset
+    cf_loader_class_name: GowallaDataLoader
     train:
         num_workers: 4
     test:

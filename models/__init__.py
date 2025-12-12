@@ -1,5 +1,6 @@
 from .lightgcn import LightGCN
 from .simgcl import SimGCL
+from .mf import BPRMF
 
 from .mdcvae import MDCVAE
 from .gorec import GoRec

@@ -27,6 +27,7 @@ gan:
     seed: 2025
 
 
+### backbone models
 lightgcn:
     model_class_name: LightGCN
     trainer_class_name: LightGCNTrainer
@@ -79,6 +80,28 @@ simgcl:
     device: cuda
 
 
+bprmf:
+    model_class_name: BPRMF
+    trainer_class_name: BPRMFTrainer
+    optimizer: adam
+    num_epochs: 1000
+    latent_dim_rec: 64
+    batch_size: 2048
+    test_batch_size: 100
+    A_split: False
+    bigdata: False
+    weight_init: xavier_uniform
+    learning_rate: 1e-3
+    # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: simgcl
+    seed: 2022
+    device: cuda
+
+
+### cold start models
 gorec:
     model_class_name: GoRec
     trainer_class_name: GoRecTrainer

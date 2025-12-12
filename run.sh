@@ -43,3 +43,8 @@ python main.py --model dropoutnet --dataset baby --task cold_item_start --mode t
 
 # --------------------------- run CLCRec --------------------------------
 python main.py --model clcrec --dataset baby --task both --mode train --tensorboard
+
+
+# --------------------------- run GAR -----------------------------------
+python main.py --model gar --dataset baby --task cold_item_start --mode train  # original GAR
+python main.py --model gar --dataset baby --task cold_item_start_bpr --mode train  # simplified v2

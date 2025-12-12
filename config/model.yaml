@@ -230,6 +230,40 @@ clcrec:
     device: cuda
 
 
+gar:
+    ## special config (GAN architecture)
+    alpha: 0.1    # similarity weight in generator loss (进一步增加,主要优化embedding相似性)
+    beta: 0.1    # negative sample weight in discriminator loss (略微降低,平衡正负样本)
+    g_lr: 0.0005  # generator learning rate (大幅降低,防止梯度爆炸)
+    d_lr: 0.0005 # discriminator learning rate (大幅降低,防止梯度爆炸)
+    g_drop: 0.2   # generator dropout rate (进一步增加防止过拟合)
+    d_drop: 0.2   # discriminator dropout rate (适当降低,保持判别能力)
+    g_layer: [128, 64]  # generator hidden layers (更小的网络,降低复杂度)
+    d_layer: [64, 32]   # discriminator hidden layers (更小的判别器,防止过强)
+    g_act: tanh   # generator activation function
+    d_act: tanh   # discriminator activation function
+    d_steps: 1    # number of discriminator updates per batch
+    g_steps: 3    # number of generator updates per batch (进一步增加生成器更新频率)
+    latent_dim: 64  # latent dimension for item embeddings
+    l2_lambda: 1e-4  # weight for L2 regularization
+
+    ## common config
+    model_class_name: GARv2  # GAR, GARv2
+    trainer_class_name: GARv2Trainer  # GARTrainer, GARv2Trainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 1024
+    weight_init: xavier_normal
+    learning_rate: 0.001  # not used (use g_lr and d_lr instead) for GAR
+    early_stopping_patience: 10
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: gar.pt
+    warm_backbone: True  # use backbone embeddings (e.g., NCF, MF)
+    seed: 2022
+    device: cuda
+
+
 deepfm:
     model_class_name: DeepFactorizationMachineModel
     trainer_class_name: CVARTrainer

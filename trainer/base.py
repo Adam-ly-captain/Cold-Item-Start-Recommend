@@ -327,7 +327,7 @@ class RankingRecommendTrainer(RecommendTrainer):
         for epoch in range(self.rec_model.current_epoch, self.num_epochs):
             epoch_loss = {}
             self.rec_model.train()
-            if "cf" in self.task or "both" in self.task:
+            if "cf" in self.task or "both" in self.task or "bpr" in self.task:
                 self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 self.optimizer.zero_grad()
@@ -543,29 +543,15 @@ class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
 
 
-class ColdItemStartEndToEndTrainer(RankingRecommendTrainer):
+class ColdItemStartBPRTrainer(ColdItemStartTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
-        super(ColdItemStartEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        super(ColdItemStartBPRTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         self.rec_model = rec_models[0]
-        
-        # self.warm_item_list = self.train_loader.dataset.warm_item_list        
-        self.cold_item_list = self.train_loader.dataset.cold_item_list
-        # if self.is_idx2item:  # for clcrec, the param value is True
-            # all_item_list = np.concatenate((self.warm_item_list, self.cold_item_list), axis=0)
-        self.idx2item = {i: item_id for i, item_id in enumerate(self.cold_item_list)}
         
     def loss(self, users, pos_items, neg_items):
         # # template
         # loss = self.rec_model(users, pos_items, neg_items)
         # return loss
-        raise NotImplementedError
-    
-    def get_pretrained_users_and_cold_items_embedding(self):
-        """
-        Invoke this function in inference stage to get all users and cold items embedding
-        
-        return: all_users_emb, all_cold_items_emb
-        """
         raise NotImplementedError
     
     def ranking(self, data_loader=None, desc="Testing"):
@@ -592,4 +578,13 @@ class ColdItemStartEndToEndTrainer(RankingRecommendTrainer):
         users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, neg_items)
         return rec_loss
+
+
+class ColdItemStartEndToEndTrainer(ColdItemStartBPRTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ColdItemStartEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        
+    
+    
+
     

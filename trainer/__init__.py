@@ -7,3 +7,4 @@ from .cvar import CVARTrainer
 from .cvae import CVAETrainer
 from .droupoutnet import DropoutNetTrainer
 from .clcrec import CLCRecTrainer
+from .gar import GARTrainer, GARv2Trainer

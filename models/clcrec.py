@@ -64,13 +64,15 @@ class CLCRec(ColdItemStartModel):
         self.bias = nn.Parameter(nn.init.kaiming_normal_(torch.rand((self.dim_E, 1))))
         self.att_sum_layer = nn.Linear(self.dim_E, self.dim_E)
 
-        self.result = nn.init.xavier_normal_(torch.rand((self.num_user+self.num_item, self.dim_E))).to(self.device)
+        self.item_embedding_result = nn.Parameter(nn.init.xavier_normal_(torch.rand((self.num_item, self.dim_E))), requires_grad=False)
+        # self.result = nn.init.xavier_normal_(torch.rand((self.num_user + self.num_item, self.dim_E))).to(self.device)
 
     
     def init_cold_items_feature(self, dataset):
         self.all_items_feature = dataset.get_all_items_feature_tensor().to(self.device)
         self.cold_items = dataset.cold_item_list
-        self.warm_items = dataset.warm_item_list
+        self.warm_items = dataset.train_item_list
+        self.eval_warm_items = dataset.warm_item_list
         self.dim_feat = self.side_info_dim
 
         self.build()
@@ -128,29 +130,41 @@ class CLCRec(ColdItemStartModel):
         head_embed = F.normalize(pos_item_embedding, dim=1)
 
         all_item_input = all_item_embedding.clone()
-        rand_index = torch.randint(all_item_embedding.size(0), (int(all_item_embedding.size(0)*self.num_sample), )).to(self.device)
+        rand_index = torch.randint(all_item_embedding.size(0), (int(all_item_embedding.size(0) * self.num_sample), )).to(self.device)
         all_item_input[rand_index] = all_item_feat[rand_index].clone()
 
         self.contrastive_loss_1 = self.loss_contrastive(head_embed, head_feat, self.temp_value)
         self.contrastive_loss_2 = self.loss_contrastive(user_embedding, all_item_input, self.temp_value)
 
-        reg_loss = ((torch.sqrt((user_embedding**2).sum(1))).mean()+(torch.sqrt((all_item_embedding**2).sum(1))).mean())/2
+        reg_loss = ((torch.sqrt((user_embedding ** 2).sum(1))).mean()+(torch.sqrt((all_item_embedding ** 2).sum(1))).mean()) / 2
 
         # Construct result: [users, warm_items, cold_items]
         # warm_items use ID embeddings, cold_items use feature-based embeddings
-        warm_items_id_emb = self.item_embedding[self.warm_items]
-        cold_items_feat_emb = feature[self.cold_items]
-        self.result = torch.cat((self.user_embedding, warm_items_id_emb, cold_items_feat_emb), dim=0)
-
+        # warm_items_id_emb = self.item_embedding[self.warm_items]
+        # cold_items_feat_emb = feature[self.cold_items]
+        # self.result = torch.cat((self.user_embedding, warm_items_id_emb, cold_items_feat_emb), dim=0)
+        self.item_embedding_result[self.warm_items] = self.item_embedding[self.warm_items].detach().clone()
+        self.item_embedding_result[self.cold_items] = feature[self.cold_items].detach().clone()
+        
         return self.contrastive_loss_1 * self.lr_lambda + (self.contrastive_loss_2) * (1 - self.lr_lambda), reg_loss
     
     
     def get_user_item_embedding(self):
-        return self.result[:self.num_user], self.result[self.num_user:]
+        feature = self.encoder()
+        self.item_embedding_result[self.warm_items] = self.item_embedding[self.warm_items].detach().clone()
+        self.item_embedding_result[self.cold_items] = feature[self.cold_items].detach().clone()
+        return self.user_embedding, self.item_embedding_result
 
 
     def get_user_cold_item_embedding(self):
-        return self.result[:self.num_user], self.result[self.num_user + len(self.warm_items):]
+        feature = self.encoder()
+        self.item_embedding_result[self.cold_items] = feature[self.cold_items].detach().clone()
+        return self.user_embedding, self.item_embedding_result[self.cold_items]
+
+
+    def get_user_warm_item_embedding(self):
+        self.item_embedding_result[self.warm_items] = self.item_embedding[self.warm_items].detach().clone()
+        return self.user_embedding, self.item_embedding_result[self.eval_warm_items]
 
 
     def loss(self, user_tensor, item_tensor):

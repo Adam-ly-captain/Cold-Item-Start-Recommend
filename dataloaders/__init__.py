@@ -8,4 +8,16 @@ from .baby import (
     BabyEndToEndDataset, 
     BabyEndToEndDataLoader
 )
+from .xing import (
+    XINGGraphDataset,
+    XINGGraphDataLoader,
+    XINGBackboneDataset, 
+    XINGBackboneDataLoader, 
+    XINGBackboneBPRDataset, 
+    XINGBackboneBPRDataLoader, 
+    XINGEndToEndDataset, 
+    XINGEndToEndDataLoader,
+    XINGCFDataset,
+    XINGCFDataLoader
+)
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

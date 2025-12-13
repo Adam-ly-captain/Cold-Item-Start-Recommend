@@ -1,4 +1,4 @@
-from .base import BackboneDataset, EndToEndDataset, BackBoneBPRDataset, GraphDataset, ColdStartItemCollator, BPRDataLoader, ColdItemStartDataLoader
+from .base import BackboneDataset, WarmColdEndToEndDataset, BackBoneBPRDataset, GraphDataset, ColdStartItemCollator, BPRDataLoader, ColdItemStartDataLoader
 
 
 class BabyBackboneDataset(BackboneDataset):
@@ -27,7 +27,7 @@ class BabyBackboneBPRDataLoader(BPRDataLoader):
                          collate_fn=collate_fn, **kwargs)
 
 
-class BabyEndToEndDataset(EndToEndDataset):
+class BabyEndToEndDataset(WarmColdEndToEndDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 

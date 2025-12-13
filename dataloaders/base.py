@@ -665,14 +665,15 @@ class GraphDataset(BaseDataset):
         self.mode = self.mode_dict[dataset_type]
         self.n_user = self.dataset_config.get("all_num_users")
         self.m_item = self.dataset_config.get("all_num_items")
-        train_file = path + f'/{self.dataset_config.get("warm_train_data_file", "train.txt")}'
-        valid_file = path + f'/{self.dataset_config.get("warm_valid_data_file", "valid.txt")}'
-        test_file = path + f'/{self.dataset_config.get("warm_test_data_file", "test.txt")}'
+        train_file = path + f'/{self.dataset_config.get("train_data_file", "train.txt")}'
+        valid_file = path + f'/{self.dataset_config.get("valid_data_file", "valid.txt")}'
+        test_file = path + f'/{self.dataset_config.get("test_data_file", "test.txt")}'
         self.path = path
         trainUniqueUsers, trainItem, trainUser = [], [], []
         validUniqueUsers, validItem, validUser = [], [], []
         testUniqueUsers, testItem, testUser = [], [], []
         self.traindataSize = 0
+        self.validDataSize = 0
         self.testDataSize = 0
 
         with open(train_file) as f:
@@ -699,7 +700,7 @@ class GraphDataset(BaseDataset):
                         validUniqueUsers.append(uid)
                         validUser.extend([uid] * len(items))
                         validItem.extend(items)
-                        self.validdataSize += len(items)
+                        self.validDataSize += len(items)
             self.validUniqueUsers = np.array(validUniqueUsers)
             self.validUser = np.array(validUser)
             self.validItem = np.array(validItem)
@@ -723,8 +724,8 @@ class GraphDataset(BaseDataset):
         self.log(f"{self.trainDataSize} interactions for training")
         self.log(f"{self.testDataSize} interactions for testing")
         if self.valid_dataset:
-            self.log(f"{self.validdataSize} interactions for validation")
-            self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.validdataSize + self.testDataSize) / self.n_users / self.m_items}")
+            self.log(f"{self.validDataSize} interactions for validation")
+            self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.validDataSize + self.testDataSize) / self.n_users / self.m_items}")
         else:
             self.log(f"{self.dataset_name} Sparsity : {(self.trainDataSize + self.testDataSize) / self.n_users / self.m_items}")
 

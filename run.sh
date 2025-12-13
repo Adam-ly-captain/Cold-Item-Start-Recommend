@@ -10,17 +10,16 @@ tensorboard --logdir logs/runs
 ## ----------------------- backbone pretrain -----------------------------
 # ---------------------------- run BPRMF ---------------------------------
 python main.py --model bprmf --dataset gowalla --task cf --mode train
+python main.py --model bprmf --dataset XING --task cf --mode train
 
 
 # --------------------------- run LightGCN --------------------------------
 python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train --tensorboard --pretrained
-
 python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard
 
 
 # --------------------------- run SimGCL --------------------------------
 python main.py --model simgcl --dataset gowalla --task cf_graph --mode train --tensorboard
-
 python main.py --model simgcl --dataset baby --task cf_graph --mode train --tensorboard
 
 
@@ -43,6 +42,7 @@ python main.py --model dropoutnet --dataset baby --task cold_item_start --mode t
 
 # --------------------------- run CLCRec --------------------------------
 python main.py --model clcrec --dataset baby --task both --mode train --tensorboard
+python main.py --model clcrec --dataset XING --task both --mode train
 
 
 # --------------------------- run GAR -----------------------------------

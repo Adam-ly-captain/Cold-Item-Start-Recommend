@@ -42,7 +42,7 @@ python main.py --model dropoutnet --dataset baby --task cold_item_start --mode t
 
 # --------------------------- run CLCRec --------------------------------
 python main.py --model clcrec --dataset baby --task both --mode train --tensorboard
-python main.py --model clcrec --dataset XING --task both --mode train
+python main.py --model clcrec --dataset XING --task both --mode train --tensorboard
 
 
 # --------------------------- run GAR -----------------------------------

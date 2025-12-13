@@ -93,11 +93,13 @@ class BaseDataLoader(DataLoader):
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn or default_collate)
         
-        self.num_samples = len(self.dataset)
-        self.num_batches = int(np.ceil(self.num_samples / self.batch_size))
+        # self.num_samples = len(self.dataset)
+        # self.num_batches = int(np.ceil(self.num_samples / self.batch_size))
         self.dataset_config = kwargs
 
     def __len__(self):
+        self.num_samples = len(self.dataset)
+        self.num_batches = int(np.ceil(self.num_samples / self.batch_size))
         return self.num_batches
     
     def log(self, message, save_to_file=False):
@@ -148,7 +150,7 @@ class TabularDataset(BaseDataset):
         dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
                              self.dataset_config.get("test_data_file", "test.txt")]
         if self.enable_valid:
-            dataset_data_files.insert(1, self.dataset_config.get("valid_data_file", "val.txt"))
+            dataset_data_files.append(self.dataset_config.get("valid_data_file", "val.txt"))
         self.item_list = self.get_all_items()
         self.user_list = self.get_all_users()
         
@@ -160,12 +162,12 @@ class TabularDataset(BaseDataset):
         # load validation data
         if self.enable_valid:
             _, _, self.valid_user_pos, _, self.valid_data_size, self.valid_user_list = \
-                read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[1]}", build_dataset=True)
+                read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
             self.valid_num_users = len(self.valid_user_pos) # == len(self.valid_user_list)
         
         # load testing data
         _, _, self.test_user_pos, _, self.test_data_size, self.test_user_list = \
-            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
+            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[1]}", build_dataset=True)
         self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)    
         
     def build_neg_items(self, shuffle=False):
@@ -302,12 +304,12 @@ class TabularDataset(BaseDataset):
             # return user_id and the positive and negative items of the user
             return self.bpr_samples[index]
         elif self.dataset_type == "valid":
-            assert len(self.valid_user_pos) == len(self.valid_num_users), "The number of test users is ambiguous"
+            assert len(self.valid_user_pos) == self.valid_num_users, "The number of test users is ambiguous"
             user_id = self.valid_user_list[index]
             # (test_user_id, train_user_pos, test_user_pos)
             return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
         else:
-            assert len(self.test_user_pos) == len(self.test_num_users), "The number of test users is ambiguous"
+            assert len(self.test_user_pos) == self.test_num_users, "The number of test users is ambiguous"
             user_id = self.test_user_list[index]
             # (test_user_id, train_user_pos, test_user_pos)
             return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
@@ -324,34 +326,9 @@ class TabularDataset(BaseDataset):
 class MultiModalDataset(TabularDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
-        
+
         # load item side information
-        self.load_side_info()
-        
-    def load_data(self):
-        preprocessed_data_path = self.dataset_config.get("preprocessed_data_path", "./data/baby")
-        dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
-                             self.dataset_config.get("test_data_file", "test.txt")]
-        if self.enable_valid:
-            dataset_data_files.append(self.dataset_config.get("valid_data_file", "val.txt"))
-        self.item_list = self.get_all_items()
-        self.user_list = self.get_all_users()
-        
-        # load training data
-        _, _, self.train_user_pos, _, self.train_data_size, self.train_user_list = \
-            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[0]}", build_dataset=True)
-        self.train_num_users = len(self.train_user_pos) # == len(self.train_user_list)
-        
-        # load validation data
-        if self.enable_valid:
-            _, _, self.valid_user_pos, _, self.valid_data_size, self.valid_user_list = \
-                read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[2]}", build_dataset=True)
-            self.valid_num_users = len(self.valid_user_pos) # == len(self.valid_user_list)
-        
-        # load testing data
-        _, _, self.test_user_pos, _, self.test_data_size, self.test_user_list = \
-            read_rec_data(data_path=f"{preprocessed_data_path}/{dataset_data_files[1]}", build_dataset=True)
-        self.test_num_users = len(self.test_user_pos) # == len(self.test_user_list)    
+        self.load_side_info() 
         
     def load_side_info(self):
         self.feature_map, self.feature_cols, self.all_feature = build_feature_map(self.dataset_config)
@@ -405,40 +382,138 @@ class MultiModalDataset(TabularDataset):
         sampled_ids = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
         neg_items_feature = self.get_items_feature_tensor(sampled_ids)
         return (user_id, pos_item_feature, neg_items_feature)
-    
-    def __getitem__(self, index):
-        raise NotImplementedError
-            
-    def __len__(self):
-        raise NotImplementedError
 
 
-class CFMultiModalDataset(MultiModalDataset):
+class WarmColdEndToEndDataset(MultiModalDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        self.eval_range = "cold"
+        
+    def load_data(self):
+        preprocessed_data_path = self.dataset_config.get("preprocessed_data_path", "./data/baby")
+        warm_item_ids_path     = self.dataset_config.get("warm_item_ids_file", "warm_item_ids.npy")
+        cold_item_ids_path     = self.dataset_config.get("cold_item_ids_file", "cold_item_ids.npy")
+        train_item_ids_file    = self.dataset_config.get("train_item_ids_file", "train_item_ids.npy")
+        train_data_file        = self.dataset_config.get("train_data_file", "train.txt")
+        cold_test_data_file    = self.dataset_config.get("cold_test_data_file", "cold_test.txt")
+        warm_test_data_file    = self.dataset_config.get("warm_test_data_file", "warm_test.txt")
+        overall_test_data_file = self.dataset_config.get("overall_test_data_file", "overall_test.txt")
+        
+        if self.enable_valid:
+            cold_valid_data_file   = self.dataset_config.get("cold_valid_data_file", "cold_val.txt")
+            warm_valid_data_file   = self.dataset_config.get("warm_valid_data_file", "warm_val.txt")
+            overall_valid_data_file = self.dataset_config.get("overall_valid_data_file", "overall_val.txt")
+            
+        self.cold_item_list  = np.load(f"{preprocessed_data_path}/{cold_item_ids_path}")
+        self.warm_item_list  = np.load(f"{preprocessed_data_path}/{warm_item_ids_path}")  # not equal to train items, i.e. len(train_item_list) >= len(warm_item_list)
+        self.train_item_list = np.load(f"{preprocessed_data_path}/{train_item_ids_file}")  # true all warm items
+        self.item_list = self.get_all_items()
+        self.user_list = self.get_all_users()
+        
+        # load training data
+        _, _, self.train_user_pos, _, self.train_data_size, self.train_user_list = \
+            read_rec_data(data_path=f"{preprocessed_data_path}/{train_data_file}", build_dataset=True)
+        self.train_num_users = len(self.train_user_pos) # == len(self.train_user_list)
+        
+        # load validation data
+        if self.enable_valid:
+            _, _, self.warm_valid_user_pos, _, self.warm_valid_data_size, self.warm_valid_user_list = \
+                read_rec_data(data_path=f"{preprocessed_data_path}/{warm_valid_data_file}", build_dataset=True)
+            self.warm_valid_num_users = len(self.warm_valid_user_pos) # == len(self.valid_user_list)
 
+            _, _, self.cold_valid_user_pos, _, self.cold_valid_data_size, self.cold_valid_user_list = \
+                read_rec_data(data_path=f"{preprocessed_data_path}/{cold_valid_data_file}", build_dataset=True)
+            self.cold_valid_num_users = len(self.cold_valid_user_pos) # == len(self.valid_user_list)
+            
+            _, _, self.overall_valid_user_pos, _, self.overall_valid_data_size, self.overall_valid_user_list = \
+                read_rec_data(data_path=f"{preprocessed_data_path}/{overall_valid_data_file}", build_dataset=True)
+            self.overall_valid_num_users = len(self.overall_valid_user_pos) # == len(self.valid_user_list)
+            
+        # load testing data
+        _, _, self.cold_test_user_pos, _, self.cold_test_data_size, self.cold_test_user_list = \
+            read_rec_data(data_path=f"{preprocessed_data_path}/{cold_test_data_file}", build_dataset=True)
+        self.cold_test_num_users = len(self.cold_test_user_pos) # == len(self.test_user_list)
+        
+        _, _, self.warm_test_user_pos, _, self.warm_test_data_size, self.warm_test_user_list = \
+            read_rec_data(data_path=f"{preprocessed_data_path}/{warm_test_data_file}", build_dataset=True)
+        self.warm_test_num_users = len(self.warm_test_user_pos) # == len(self.test_user_list)
+        
+        _, _, self.overall_test_user_pos, _, self.overall_test_data_size, self.overall_test_user_list = \
+            read_rec_data(data_path=f"{preprocessed_data_path}/{overall_test_data_file}", build_dataset=True)
+        self.overall_test_num_users = len(self.overall_test_user_pos) # == len(self.test_user_list)
+    
+    def switch_cold_eval(self):
+        self.eval_range = "cold"
+    
+    def switch_warm_eval(self):
+        self.eval_range = "warm"
+        
+    def switch_overall_eval(self):
+        self.eval_range = "overall"
+        
     def __getitem__(self, index):
-        # result tuple: (user_id, pos_item_id, neg_item_id)
-        if self.dataset_type == 'train':
+        if self.dataset_type == "train":
+            assert len(self.bpr_samples) == self.train_data_size, "The number of samples is not equal to train data size"
+            # return user_id and the positive and negative items of the user
             return self.bpr_samples[index]
-        elif self.dataset_type == 'valid':
-            assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
-            user_id = self.valid_user_list[index]
-            # (valid_user_id, train_user_pos, valid_user_pos)
-            return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
+        elif self.dataset_type == "valid":
+            if self.eval_range == "cold":
+                assert len(self.cold_valid_user_pos) == self.cold_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_valid_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_valid_user_pos) == self.warm_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_valid_user_pos[user_id])
+            else:
+                assert len(self.overall_valid_user_pos) == self.overall_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_valid_user_pos[user_id])
         else:
-            assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
-            user_id = self.test_user_list[index]
-            # (test_user_id, train_user_pos, test_user_pos)
-            return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
-
+            # test stage
+            if self.eval_range == "cold":
+                assert len(self.cold_test_user_pos) == self.cold_test_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_test_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_test_user_pos) == self.warm_test_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_test_user_pos[user_id])
+            else:
+                assert len(self.overall_test_user_pos) == self.overall_test_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_test_user_pos[user_id])
+    
     def __len__(self):
-        if self.dataset_type == 'train':
+        if self.dataset_type == "train":
             return self.train_data_size
-        elif self.dataset_type == 'valid':
-            return self.valid_num_users
-        elif self.dataset_type == 'test':
-            return self.test_num_users
+        elif self.dataset_type == "valid":
+            if self.eval_range == "cold":
+                return self.cold_valid_num_users
+            elif self.eval_range == "warm":
+                return self.warm_valid_num_users
+            else:
+                return self.overall_valid_num_users
+        else:
+            if self.eval_range == "cold":
+                return self.cold_test_num_users
+            elif self.eval_range == "warm":
+                return self.warm_test_num_users
+            else:
+                return self.overall_test_num_users
 
 
 class ColdItemStartMultiModalDataset(MultiModalDataset):
@@ -447,7 +522,7 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         
     def load_data(self):
         preprocessed_data_path = self.dataset_config.get("preprocessed_data_path", "./data/baby")
-        cold_item_idx_path = self.dataset_config.get("cold_item_idx_file", "cold_item_idx.npy")
+        cold_item_idx_path = self.dataset_config.get("cold_item_ids_file", "cold_item_idx.npy")
         dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
                              self.dataset_config.get("test_data_file", "test.txt")]
         if self.enable_valid:
@@ -565,19 +640,14 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
 class BackBoneBPRDataset(BackboneDataset, ColdItemStartBPRDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
-        
-
-class EndToEndDataset(ColdItemStartBPRDataset):
-    def __init__(self, dataset_type="train", **kwargs):
-        super().__init__(dataset_type=dataset_type, **kwargs)
 
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py
 class GraphDataset(BaseDataset):
     """
-    Dataset type for pytorch \n
-    Incldue graph information
-    gowalla dataset
+    for collaborative filtering task
+
+    Include graph information
     """
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
@@ -595,9 +665,9 @@ class GraphDataset(BaseDataset):
         self.mode = self.mode_dict[dataset_type]
         self.n_user = self.dataset_config.get("all_num_users")
         self.m_item = self.dataset_config.get("all_num_items")
-        train_file = path + f'/{self.dataset_config.get("train_data_file", "train.txt")}'
-        valid_file = path + f'/{self.dataset_config.get("valid_data_file", "valid.txt")}'
-        test_file = path + f'/{self.dataset_config.get("test_data_file", "test.txt")}'
+        train_file = path + f'/{self.dataset_config.get("warm_train_data_file", "train.txt")}'
+        valid_file = path + f'/{self.dataset_config.get("warm_valid_data_file", "valid.txt")}'
+        test_file = path + f'/{self.dataset_config.get("warm_test_data_file", "test.txt")}'
         self.path = path
         trainUniqueUsers, trainItem, trainUser = [], [], []
         validUniqueUsers, validItem, validUser = [], [], []
@@ -958,6 +1028,7 @@ class GraphDataset(BaseDataset):
             return len(self.validUniqueUsers)
         elif self.mode == 1:
             return len(self.testUniqueUsers)
+
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py
 class GraphDatasetV2(BaseDataset):

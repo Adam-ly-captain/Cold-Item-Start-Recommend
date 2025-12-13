@@ -20,4 +20,16 @@ from .xing import (
     XINGCFDataset,
     XINGCFDataLoader
 )
+from .citeulike import (
+    CiteULikeGraphDataset,
+    CiteULikeGraphDataLoader,
+    CiteULikeBackboneDataset, 
+    CiteULikeBackboneDataLoader, 
+    CiteULikeBackboneBPRDataset, 
+    CiteULikeBackboneBPRDataLoader, 
+    CiteULikeEndToEndDataset, 
+    CiteULikeEndToEndDataLoader,
+    CiteULikeCFDataset,
+    CiteULikeCFDataLoader
+)
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

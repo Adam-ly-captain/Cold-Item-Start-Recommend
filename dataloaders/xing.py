@@ -11,7 +11,7 @@ class XINGBackboneDataLoader(ColdItemStartDataLoader):
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=collate_fn or ColdStartItemCollator(dataset.get_dataset_type()), **kwargs)
+                         collate_fn=collate_fn, **kwargs)
 
 
 class XINGBackboneBPRDataset(BackBoneBPRDataset):

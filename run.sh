@@ -47,4 +47,4 @@ python main.py --model clcrec --dataset XING --task both --mode train --tensorbo
 
 # --------------------------- run GAR -----------------------------------
 python main.py --model gar --dataset baby --task cold_item_start --mode train  # original GAR
-python main.py --model gar --dataset baby --task cold_item_start_bpr --mode train  # simplified v2
+python main.py --model gar --dataset baby --task cold_item_start_bpr --mode train  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 

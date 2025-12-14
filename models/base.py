@@ -182,11 +182,28 @@ class BaseModel(nn.Module):
             checkpoint_file_name += ".pt"
 
         full_path = os.path.join(checkpoint_path, checkpoint_file_name)
+        self.clear_old_checkpoints(checkpoint_path, model_name)
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")
         
         return full_path
+
+    def clear_old_checkpoints(self, checkpoint_path, model_name, keep_last=2):
+        file_dict = {}
+        for file in os.listdir(checkpoint_path):
+            if file.startswith(f"{model_name}_{self.dataset_name}_") and file.endswith("_checkpoint.pt"):
+                epoch = int(file.split("_")[-4])
+                file_dict[epoch] = file
+                
+        if len(file_dict) > keep_last:
+            # need to remove old checkpoints
+            sorted_epochs = sorted(file_dict.keys())
+            epochs_to_remove = sorted_epochs[:-keep_last]
+            for epoch in epochs_to_remove:
+                file_to_remove = os.path.join(checkpoint_path, file_dict[epoch])
+                if os.path.exists(file_to_remove):
+                    os.remove(file_to_remove)
 
     def load_state_dict(self, state_dict, strict = True, assign = False):
         return super().load_state_dict(state_dict, strict, assign)
@@ -236,6 +253,7 @@ class CollaborativeFilteringModel(BaseModel):
             checkpoint_file_name += ".pt"
 
         model_full_path = os.path.join(model_checkpoint_path, checkpoint_file_name)
+        self.clear_old_checkpoints(model_checkpoint_path, model_name)
         # Save the model checkpoint
         torch.save(self.state_dict(), model_full_path)
         self.log(f"Model saved to {model_full_path}")
@@ -250,6 +268,8 @@ class CollaborativeFilteringModel(BaseModel):
             if os.path.exists(emb_checkpoint_path) is False:
                 os.makedirs(emb_checkpoint_path, exist_ok=True)
             full_path = os.path.join(emb_checkpoint_path, checkpoint_user_emb_file_name)
+            # clear old user and item embedding checkpoints
+            self.clear_old_checkpoints(emb_checkpoint_path, model_name)
             # Save user embedding
             torch.save(user_embedding.weight.data, full_path)
             self.log(f"User embedding saved to {full_path}")
@@ -309,6 +329,8 @@ class ColdItemStartModel(MultiModalModel):
             checkpoint_file_name += ".pt"
 
         full_path = os.path.join(checkpoint_path, checkpoint_file_name)
+        # clear old checkpoints
+        self.clear_old_checkpoints(checkpoint_path, model_name)
         # Save the model checkpoint
         torch.save(self.state_dict(), full_path)
         self.log(f"Model saved to {full_path}")

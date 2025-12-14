@@ -48,7 +48,7 @@ lightgcn:
     early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
-    pretrained_model: lightgcn_885_2025-12-07_06-44-32_checkpoint
+    pretrained_model: lightgcn_XING_48_2025-12-14_09-27-44_checkpoint.pt
     seed: 2020
     device: cuda
 

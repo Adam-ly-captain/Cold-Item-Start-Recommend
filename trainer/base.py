@@ -320,6 +320,11 @@ class RankingRecommendTrainer(RecommendTrainer):
         total_loss = 0
         topk_list = np.array(self.rec_metrics.topk)
         topk_idx = np.argmin(topk_list)
+        self.max_ndcg = -1.0  # first test or validation stage will save model
+        self.epochs_no_improve = 0
+        if self.args['pretrained']:
+            # update max_ndcg if load pretrained model
+            self.eval_model(epoch=self.rec_model.current_epoch - 1, topk_idx=topk_idx)
         
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.rec_model.current_epoch, self.num_epochs):
@@ -365,8 +370,6 @@ class RankingRecommendTrainer(RecommendTrainer):
         return total_loss / self.num_epochs
     
     def eval_model(self, epoch, topk_idx=0):
-        max_ndcg = -1.0  # first test or validation stage will save model
-        epochs_no_improve = 0
         if (epoch + 1) % self.eval_interval == 0:
             if self.dataset_config.get("valid_dataset", False):
                 metrics = self.valid()
@@ -380,18 +383,18 @@ class RankingRecommendTrainer(RecommendTrainer):
                     for i, k in enumerate(self.rec_metrics.topk):
                         self.writer.add_scalar(f'{mode}/top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
             
-            if metrics["ndcg"][topk_idx] > max_ndcg:
+            if metrics["ndcg"][topk_idx] > self.max_ndcg:
                 # better performance on min topk ndcg
-                max_ndcg = metrics["ndcg"][topk_idx]
+                self.max_ndcg = metrics["ndcg"][topk_idx]
                 
-                epochs_no_improve = 0
+                self.epochs_no_improve = 0
                 # save model checkpoint
                 self.best_model_path = self.rec_model.save()
                 self.save_best_metrics(metrics, mode=mode)
             else:
-                epochs_no_improve += 1
+                self.epochs_no_improve += 1
                 
-            if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
+            if self.early_stopping_patience > 0 and self.epochs_no_improve >= self.early_stopping_patience:
                 self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                 
                 return True
@@ -624,8 +627,6 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
         raise NotImplementedError
     
     def eval_model(self, epoch, topk_idx=0):
-        max_ndcg = -1.0  # first test or validation stage will save model
-        epochs_no_improve = 0
         if (epoch + 1) % self.eval_interval == 0:
             if self.dataset_config.get("valid_dataset", False):
                 metrics_dict = self.valid()
@@ -642,18 +643,18 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                             self.writer.add_scalar(f'{mode}/{eval_range}-top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
             
             metrics = metrics_dict.get("overall")  # use overall mode to early stopping
-            if metrics["ndcg"][topk_idx] > max_ndcg:
+            if metrics["ndcg"][topk_idx] > self.max_ndcg:
                 # better performance on min topk ndcg
-                max_ndcg = metrics["ndcg"][topk_idx]
+                self.max_ndcg = metrics["ndcg"][topk_idx]
                 
-                epochs_no_improve = 0
+                self.epochs_no_improve = 0
                 # save model checkpoint
                 self.best_model_path = self.rec_model.save()
-                self.save_best_metrics(metrics, mode=mode)
+                self.save_best_metrics(metrics_dict, mode=mode)
             else:
-                epochs_no_improve += 1
+                self.epochs_no_improve += 1
                 
-            if self.early_stopping_patience > 0 and epochs_no_improve >= self.early_stopping_patience:
+            if self.early_stopping_patience > 0 and self.epochs_no_improve >= self.early_stopping_patience:
                 self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                 
                 return True
@@ -735,4 +736,27 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
         users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, neg_items)
         return rec_loss
+    
+    def save_best_metrics(self, metrics, mode="valid", log_file_name=None):
+        dic_path = f"./results/metrics/{self.args.get('model')}"
+        if not os.path.exists(dic_path):
+            os.makedirs(dic_path, exist_ok=True)
+        
+        # tensorboard log
+        if self.args["tensorboard"]:
+            for eval_range in self.eval_ranges:
+                _metrics = metrics.get(eval_range)
+                for metric in self.rec_metrics.metrics_name:
+                    for i, k in enumerate(self.rec_metrics.topk):
+                        self.writer.add_scalar(f'{mode}/top-{k}-{metric}', _metrics[metric][i], self.models[0].current_epoch)
+        
+        # local file log
+        log_file_name = log_file_name if log_file_name else f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        with open(f"{dic_path}/{log_file_name}", 'a') as f:
+            for eval_range in self.eval_ranges:
+                _metrics = metrics.get(eval_range)
+                for i, k in enumerate(self.rec_metrics.topk):
+                    now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                    f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
+
     

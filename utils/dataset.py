@@ -3,6 +3,7 @@ import pandas as pd
 import torch
 import pickle
 import random
+import tqdm
 import os
 
 
@@ -324,7 +325,9 @@ def build_feature_map(dataset_config, dtype='float32'):
 def split_dataset_to_warm_and_cold_task(
         datadir="./data/CiteULike", 
         dataset="CiteULike", 
-        cold_object="item", 
+        cold_object="item",
+        user_col="user",
+        item_col="item", 
         warm_ratio=0.8, 
         warm_split=[0.8, 0.1, 0.1], 
         cold_split=[0.5, 0.5]
@@ -340,17 +343,17 @@ def split_dataset_to_warm_and_cold_task(
     #timer = Timer("Split")
     df = pd.read_csv(os.path.join(store_path, dataset + '.csv'),
                     header=0,
-                    usecols=['user', 'item'],
+                    usecols=[user_col, item_col],
                     index_col=False,
-                    dtype={'user': np.int64, 'item': np.int64})
+                    dtype={user_col: np.int64, item_col: np.int64})
     origin_len = df.shape[0]
-    df = df.drop_duplicates(['user', 'item']).reset_index(drop=True) #删除重复交互
+    df = df.drop_duplicates([user_col, item_col]).reset_index(drop=True) #删除重复交互
     new_len = df.shape[0]
     print('Duplicated :%d -> %d' % (origin_len, new_len))
 
     # statistics
-    user_num = max(df['user']) + 1
-    item_num = max(df['item']) + 1
+    user_num = max(df[user_col]) + 1
+    item_num = max(df[item_col]) + 1
     info_dict = {'user': user_num, 'item': item_num}
     info_dict_path = os.path.join(store_path, 'n_user_item.pkl')
     pickle.dump(info_dict, open(info_dict_path, 'wb'))
@@ -361,7 +364,8 @@ def split_dataset_to_warm_and_cold_task(
     """warm/cold splitting"""
     # (object_id, record_ids) for every group(user).  _[1].index is [record_ids]
     # a group is a cold user/item
-    group = df.groupby(by=cold_object)
+    cold_object_col = item_col if cold_object == 'item' else user_col
+    group = df.groupby(by=cold_object_col)
     group = [g[1].index for g in group]
     random.shuffle(group)
     n_warm_group = int(warm_ratio * len(group))
@@ -373,8 +377,8 @@ def split_dataset_to_warm_and_cold_task(
     df_warm = df.loc[warm_idx]
     df_cold = df.loc[cold_idx]
     print("[Split]\tuser\titem\trecord")
-    print("warm\t{}\t{}\t{}".format(len(set(df_warm['user'])), len(set(df_warm['item'])), df_warm.shape[0]))
-    print("cold\t{}\t{}\t{}".format(len(set(df_cold['user'])), len(set(df_cold['item'])), df_cold.shape[0]))
+    print("warm\t{}\t{}\t{}".format(len(set(df_warm[user_col])), len(set(df_warm[item_col])), df_warm.shape[0]))
+    print("cold\t{}\t{}\t{}".format(len(set(df_cold[user_col])), len(set(df_cold[item_col])), df_cold.shape[0]))
 
     """warm subset splitting"""
     # warm(interaction) -> emb/val/test
@@ -391,30 +395,30 @@ def split_dataset_to_warm_and_cold_task(
 
     # Move the val records whose user/item don't emerge in emb set into emb set.
     org_len = len(warm_val_idx)
-    warm_emb_user_set = set(df.loc[warm_emb_idx, 'user'])
+    warm_emb_user_set = set(df.loc[warm_emb_idx, user_col])
     df_warm_val = df.loc[warm_val_idx]
-    idx_to_move = df_warm_val[True ^ df_warm_val['user'].isin(warm_emb_user_set)].index
+    idx_to_move = df_warm_val[True ^ df_warm_val[user_col].isin(warm_emb_user_set)].index
     warm_val_idx = np.array(list(set(warm_val_idx.tolist()) - set(idx_to_move.tolist())), dtype=np.int64)
     warm_emb_idx = np.concatenate([warm_emb_idx, idx_to_move], axis=0)
 
-    warm_emb_item_set = set(df.loc[warm_emb_idx, 'item'])
+    warm_emb_item_set = set(df.loc[warm_emb_idx, item_col])
     df_warm_val = df.loc[warm_val_idx]
-    idx_to_move = df_warm_val[True ^ df_warm_val['item'].isin(warm_emb_item_set)].index
+    idx_to_move = df_warm_val[True ^ df_warm_val[item_col].isin(warm_emb_item_set)].index
     warm_val_idx = np.array(list(set(warm_val_idx.tolist()) - set(idx_to_move.tolist())), dtype=np.int64)
     warm_emb_idx = np.concatenate([warm_emb_idx, idx_to_move], axis=0)
     #timer.logging("Warm val splitting finished: {} -> {}".format(org_len, len(warm_val_idx)))
 
     # Move the test records whose user/item don't emerge in emb set into emb set.
     org_len = len(warm_test_idx)
-    warm_emb_user_set = set(df.loc[warm_emb_idx, 'user'])
+    warm_emb_user_set = set(df.loc[warm_emb_idx, user_col])
     df_warm_test = df.loc[warm_test_idx]
-    idx_to_move = df_warm_test[True ^ df_warm_test['user'].isin(warm_emb_user_set)].index
+    idx_to_move = df_warm_test[True ^ df_warm_test[user_col].isin(warm_emb_user_set)].index
     warm_test_idx = np.array(list(set(warm_test_idx.tolist()) - set(idx_to_move.tolist())), dtype=np.int64)
     warm_emb_idx = np.concatenate([warm_emb_idx, idx_to_move], axis=0)
 
-    warm_emb_item_set = set(df.loc[warm_emb_idx, 'item'])
+    warm_emb_item_set = set(df.loc[warm_emb_idx, item_col])
     df_warm_test = df.loc[warm_test_idx]
-    idx_to_move = df_warm_test[True ^ df_warm_test['item'].isin(warm_emb_item_set)].index
+    idx_to_move = df_warm_test[True ^ df_warm_test[item_col].isin(warm_emb_item_set)].index
     warm_test_idx = np.array(list(set(warm_test_idx.tolist()) - set(idx_to_move.tolist())))
     warm_emb_idx = np.concatenate([warm_emb_idx, idx_to_move], axis=0)
     #timer.logging("Warm test splitting finished: {} -> {}".format(org_len, len(warm_test_idx)))
@@ -432,16 +436,15 @@ def split_dataset_to_warm_and_cold_task(
 
     print('[warm]\tuser\titem\trecord')
     print('emb\t%d\t%d\t%d' %
-        (len(set(df_warm_emb['user'])), len(set(df_warm_emb['item'])), len(warm_emb_idx)))
+        (len(set(df_warm_emb[user_col])), len(set(df_warm_emb[item_col])), len(warm_emb_idx)))
     print('val\t%d\t%d\t%d' %
-        (len(set(df_warm_val['user'])), len(set(df_warm_val['item'])), len(warm_val_idx)))
+        (len(set(df_warm_val[user_col])), len(set(df_warm_val[item_col])), len(warm_val_idx)))
     print('test\t%d\t%d\t%d' %
-        (len(set(df_warm_test['user'])), len(set(df_warm_test['item'])), len(warm_test_idx)))
-
+        (len(set(df_warm_test[user_col])), len(set(df_warm_test[item_col])), len(warm_test_idx)))
     """cold subset splitting"""
     # drop the records whose users don't emerge in the warm_emb set
     org_cold_len = len(cold_idx)
-    warm_object = 'user' if cold_object == 'item' else 'item'
+    warm_object = user_col if cold_object == 'item' else item_col
     warm_object_set = set(df.loc[warm_emb_idx, warm_object])
     df_cold = df.loc[cold_idx]
     cold_idx = df_cold[df_cold[warm_object].isin(warm_object_set)].index
@@ -449,7 +452,7 @@ def split_dataset_to_warm_and_cold_task(
 
     # split cold val/test set by item ids
     df_cold = df.loc[cold_idx]
-    cold_group = df_cold.groupby(by=cold_object)
+    cold_group = df_cold.groupby(by=cold_object_col)
     cold_group = np.array([g[1].index for g in cold_group], dtype=object)
     np.random.shuffle(cold_group)
     n_cold_val_group = int(cold_split[0] * len(cold_group))
@@ -467,9 +470,9 @@ def split_dataset_to_warm_and_cold_task(
 
     print('[cold]\tuser\titem\trecord')
     print('val\t%d\t%d\t%d' %
-        (len(set(df_cold_val['user'])), len(set(df_cold_val['item'])), len(cold_val_idx)))
+        (len(set(df_cold_val[user_col])), len(set(df_cold_val[item_col])), len(cold_val_idx)))
     print('test\t%d\t%d\t%d' %
-        (len(set(df_cold_test['user'])), len(set(df_cold_test['item'])), len(cold_test_idx)))
+        (len(set(df_cold_test[user_col])), len(set(df_cold_test[item_col])), len(cold_test_idx)))
 
     df.to_csv(os.path.join(store_path, 'all.csv'), index=False)
 
@@ -504,7 +507,9 @@ def convert_rating_csv_to_line_txt(csv_path, txt_path=None, user_col="user", ite
 
 def build_overall_test_valid_dataset(
         datadir="./data/CiteULike",  
-        cold_object="item"
+        cold_object="item",
+        user_col="user",
+        item_col="item"
     ):
     """"
     build overall test/valid dataset for evaluation
@@ -526,18 +531,24 @@ def build_overall_test_valid_dataset(
 
     convert_rating_csv_to_line_txt(
         csv_path=os.path.join(store_path, 'overall_val.csv'),
-        txt_path=os.path.join(store_path, 'overall_val.txt')
+        txt_path=os.path.join(store_path, 'overall_val.txt'),
+        user_col=user_col,
+        item_col=item_col
     )
     
     convert_rating_csv_to_line_txt(
         csv_path=os.path.join(store_path, 'overall_test.csv'),
-        txt_path=os.path.join(store_path, 'overall_test.txt')
+        txt_path=os.path.join(store_path, 'overall_test.txt'),
+        user_col=user_col,
+        item_col=item_col
     )
 
 
 def build_warm_and_cold_object_ids(
         datadir="./data/CiteULike",
-        cold_object="item"  
+        cold_object="item",
+        user_col="user",
+        item_col="item"
     ):
     """"
     get all warm and cold item ids for evaluation
@@ -551,7 +562,11 @@ def build_warm_and_cold_object_ids(
         df_test = pd.read_csv(os.path.join(store_path, f'{mode}_val.csv'))
         # combine val and test set
         df_combined = pd.concat([df_warm, df_test], ignore_index=True)
-        items = df_combined[cold_object].unique().tolist()
+        if cold_object == "item":
+            cold_object_col = item_col
+        else:
+            cold_object_col = user_col
+        items = df_combined[cold_object_col].unique().tolist()
         print(f'[{mode}] {cold_object} num: {len(items)}')
 
         item_ids = np.array(sorted(items))
@@ -561,10 +576,127 @@ def build_warm_and_cold_object_ids(
             np.save(os.path.join(store_path, f'{mode}_ids.npy'), item_ids)
     
     df_train = pd.read_csv(os.path.join(store_path, 'warm_emb.csv'))
-    train_items = df_train[cold_object].unique().tolist()
+    train_items = df_train[cold_object_col].unique().tolist()
     np.save(os.path.join(store_path, f'train_{cold_object}_ids.npy'), np.array(sorted(train_items)))
     print(f'[train] {cold_object} num: {len(train_items)}')
     
     all_items = train_items + items
     print(f'[all] {cold_object} num: {len(set(all_items))}')  # == all unique items
+
+
+def build_object_self_contrast(
+    datadir="./data/CiteULike",  
+    target_object="item",
+    user_col="user",
+    item_col='item',
+    train_ratings=None,
+    neg_ratio=0.7
+):
+    if train_ratings is None:
+        # store path
+        store_path = os.path.join(datadir)
+        train_ratings = pd.read_csv(os.path.join(store_path, 'all.csv'))
     
+    if target_object == "item":    
+        # get users interacted with same movie
+        hist = train_ratings.groupby(item_col)[user_col].apply(list)
+        unique_objects = train_ratings[item_col].unique()
+    else:
+        # get items interacted by same user
+        hist = train_ratings.groupby(user_col)[item_col].apply(list)
+        unique_objects = train_ratings[user_col].unique()
+    
+    rows = []
+    for object_id in tqdm.tqdm(unique_objects):
+        overlap_dict = {}
+        self_hist = set(hist[object_id])
+        for other_object_id in hist.index:
+            if object_id == other_object_id:
+                continue
+            
+            # get other object history overlap
+            other_hist = hist[other_object_id]
+            overlap_objects = self_hist & set(other_hist)
+            overlap_dict[other_object_id] = len(overlap_objects)
+        
+        # sort by overlap count
+        other_ids = torch.tensor(list(overlap_dict.keys()))
+        overlaps  = torch.tensor(list(overlap_dict.values()))
+        k = int((len(unique_objects) - 1) * neg_ratio)
+
+        # get min overlap objects as negative samples
+        neg_idx = torch.topk(
+            overlaps,
+            k=k,
+            largest=False,
+            sorted=False
+        ).indices
+        neg_samples = other_ids[neg_idx]
+        
+        # concat results
+        rows.append({
+            target_object + '_id': object_id,
+            'neg_' + target_object + '_ids': neg_samples.numpy()
+        })
+    
+    df_contrast = pd.DataFrame(rows)
+    df_contrast.to_csv(os.path.join(store_path, f'{target_object}_self_contrast.csv'), index=False)
+    
+
+def build_cold_start_dataset_pipeline(
+    datadir="./CiteULike", 
+    rating_csv="all", 
+    cold_object="item",
+    user_col="user",
+    item_col='item',
+    warm_ratio=0.8, 
+    warm_split=[0.8, 0.1, 0.1], 
+    cold_split=[0.5, 0.5],
+    neg_ratio=0.7
+):
+    # split dataset
+    # split_dataset_to_warm_and_cold_task(
+    #     datadir=datadir,
+    #     dataset=rating_csv,
+    #     cold_object=cold_object,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     warm_ratio=warm_ratio,
+    #     warm_split=warm_split,
+    #     cold_split=cold_split
+    # )
+
+    # # convert csv to line txt to adapt my training architecture
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    
+    # # for end-to-end evaluation
+    # build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    # build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    
+    # # build object self contrastive learning data
+    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="item",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio
+    )
+    
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="user",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio
+    )
+    
+    if cold_object == "item":
+        dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')
+        print("Dataset info:", dataset_info)

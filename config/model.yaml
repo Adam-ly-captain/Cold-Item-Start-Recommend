@@ -202,12 +202,12 @@ dropoutnet:
 
 clcrec:
     ## special config
-    temp_value: 2.0
+    temp_value: 0.5
     lr_lambda: 0.5
     reg_weight: 0.1
     dim_E: 64  # generate latent vector dimension in CLCRec
     num_sample: 0.5
-    neg_k: 64  # number of negative samples for contrastive learning
+    neg_k: 128  # number of negative samples for contrastive learning
 
     ## common config
     model_class_name: CLCRec
@@ -221,11 +221,10 @@ clcrec:
     # weight_init_std: 0.01
     learning_rate: 0.001
     # weight_decay: 1e-6
-    early_stopping_patience: 1  # set to 0 to disable early stopping
+    early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: clcrec_XING_85_2025-12-15_19-27-40_checkpoint
-    idx2item: True  # whether to use idx2item mapping to get the original item ids when ranking
     warm_backbone: False  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2021
     device: cuda

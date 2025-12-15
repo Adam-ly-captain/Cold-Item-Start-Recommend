@@ -96,7 +96,7 @@ bprmf:
     early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
-    pretrained_model: simgcl
+    pretrained_model: bprmf_XING_220_2025-12-14_08-27-54_checkpoint.pt
     seed: 2022
     device: cuda
 
@@ -207,6 +207,7 @@ clcrec:
     reg_weight: 0.1
     dim_E: 64  # generate latent vector dimension in CLCRec
     num_sample: 0.5
+    neg_k: 64  # number of negative samples for contrastive learning
 
     ## common config
     model_class_name: CLCRec
@@ -220,10 +221,10 @@ clcrec:
     # weight_init_std: 0.01
     learning_rate: 0.001
     # weight_decay: 1e-6
-    early_stopping_patience: 10  # set to 0 to disable early stopping
+    early_stopping_patience: 1  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
-    pretrained_model: clcrec.pt
+    pretrained_model: clcrec_XING_85_2025-12-15_19-27-40_checkpoint
     idx2item: True  # whether to use idx2item mapping to get the original item ids when ranking
     warm_backbone: False  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2021
@@ -282,5 +283,35 @@ deepfm:
     pretrained_model: deepfm.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2022
+    device: cuda
+
+
+ccfcrec:
+    ## special config
+    temp_value: 2.0
+    lr_lambda: 0.5
+    reg_weight: 0.1
+    dim_E: 64  # generate latent vector dimension in CLCRec
+    num_sample: 0.5
+
+    ## common config
+    model_class_name: CCFCRec
+    trainer_class_name: CCFCRecTrainer
+    optimizer: adam
+    # backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
+    num_epochs: 1000
+    batch_size: 1024
+    # weight_init: truncated_normal  # normal, xavier_normal, xavier_uniform, uniform, truncated_normal, kaiming_uniform, kaiming_normal
+    # weight_init_mean: 0.01  # normal init mean, default is 0.0
+    # weight_init_std: 0.01
+    learning_rate: 0.001
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ccfcrec.pt
+    idx2item: True  # whether to use idx2item mapping to get the original item ids when ranking
+    warm_backbone: False  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2023
     device: cuda
 

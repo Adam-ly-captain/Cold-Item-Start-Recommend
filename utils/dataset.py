@@ -474,7 +474,7 @@ def split_dataset_to_warm_and_cold_task(
     df.to_csv(os.path.join(store_path, 'all.csv'), index=False)
 
 
-def convert_rating_csv_to_line_txt(csv_path, txt_path=None):
+def convert_rating_csv_to_line_txt(csv_path, txt_path=None, user_col="user", item_col='item'):
     """
     convert recommend rating csv file to line txt file for ranking task, not rating task
     
@@ -491,11 +491,11 @@ def convert_rating_csv_to_line_txt(csv_path, txt_path=None):
     1 ...
     """
     df = pd.read_csv(csv_path)
-    user_group = df.groupby(by='user')
+    user_group = df.groupby(by=user_col)
     txt_path = csv_path.replace('.csv', '.txt') if txt_path is None else txt_path
     with open(txt_path, 'w') as f:
         for user_id, group in user_group:
-            item_list = group['item'].tolist()
+            item_list = group[item_col].tolist()
             line_text = str(user_id) + ' '
             for item_id in item_list:
                 line_text += str(item_id) + ' '

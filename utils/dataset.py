@@ -592,9 +592,9 @@ def build_object_self_contrast(
     train_ratings=None,
     neg_ratio=0.7
 ):
+    # store path
+    store_path = os.path.join(datadir)
     if train_ratings is None:
-        # store path
-        store_path = os.path.join(datadir)
         train_ratings = pd.read_csv(os.path.join(store_path, 'all.csv'))
     
     if target_object == "item":    

@@ -23,7 +23,6 @@ baby:
     cold_item_ids_file: cold_item_idx_2.npy
     all_num_users: 19445
     all_num_items: 7050
-    neg_k: 1  # number of negative samples per positive instance (MovieLens-like dataset)
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True
@@ -70,7 +69,6 @@ gowalla:
     all_num_items: 40981
     A_split: False
     A_n_fold: 100
-    neg_k: 1  # number of negative samples per positive instance
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: False
@@ -79,30 +77,39 @@ gowalla:
 
 CiteULike:
     dataset_name: CiteULike-a
-    cf_graph_dataset_class_name: BabyGraphDataset
-    cf_graph_loader_class_name: BabyGraphDataLoader
-    cold_item_start_dataset_class_name: BabyBackboneDataset  # BabyBackboneDataset (for cvae variant)
-    cold_item_start_loader_class_name: BabyBackboneDataLoader  # BabyBackboneDataLoader (for cvae variant)
-    cold_item_start_bpr_dataset_class_name: BabyBackboneBPRDataset  # used in GAR
-    cold_item_start_bpr_loader_class_name: BabyBackboneBPRDataLoader  # used in GAR
-    both_dataset_class_name: BabyEndToEndDataset
-    both_loader_class_name: BabyEndToEndDataLoader
+    cf_graph_dataset_class_name: CiteULikeGraphDataset
+    cf_graph_loader_class_name: CiteULikeGraphDataLoader
+    cold_item_start_dataset_class_name: CiteULikeBackboneDataset  # CiteULikeBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: CiteULikeBackboneDataLoader  # CiteULikeBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: CiteULikeBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: CiteULikeBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: CiteULikeEndToEndDataset
+    both_loader_class_name: CiteULikeEndToEndDataLoader
+    cf_dataset_class_name: CiteULikeCFDataset
+    cf_loader_class_name: CiteULikeCFDataLoader
     train:
-        num_workers: 4
+        num_workers: 12
     test:
-        num_workers: 4
+        num_workers: 12
     multicore: True  # speed up evaluation and testing
     num_cores: 12
     root_data_path: ./data
     raw_data_path: ./data/CiteULike
     preprocessed_data_path: ./data/CiteULike
-    train_data_file: train_2.txt
-    valid_data_file: valid_2.txt
-    test_data_file: test_2.txt
-    cold_item_ids_file: cold_item_idx_2.npy
+    train_data_file: warm_emb.txt
+    valid_data_file: warm_val.txt
+    test_data_file: warm_test.txt
+    cold_valid_data_file: cold_item_val.txt
+    cold_test_data_file: cold_item_test.txt
+    warm_valid_data_file: warm_val.txt
+    warm_test_data_file: warm_test.txt
+    overall_valid_data_file: overall_val.txt
+    overall_test_data_file: overall_test.txt
+    train_item_ids_file: train_item_ids.npy
+    warm_item_ids_file: warm_item_ids.npy
+    cold_item_ids_file: cold_item_ids.npy
     all_num_users: 5551
     all_num_items: 16980
-    neg_k: 1  # number of negative samples per positive instance (MovieLens-like dataset)
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True
@@ -114,9 +121,8 @@ CiteULike:
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True, normalize: False}
-        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True, normalize: False}
-        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: True, normalize: False}  # frequency feature, used in CVAR
+        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 300 dim
+        - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config
@@ -129,30 +135,39 @@ CiteULike:
 
 MovieLens-20M:
     dataset_name: MovieLens-20M
-    cf_graph_dataset_class_name: BabyGraphDataset
-    cf_graph_loader_class_name: BabyGraphDataLoader
-    cold_item_start_dataset_class_name: BabyBackboneDataset  # BabyBackboneDataset (for cvae variant)
-    cold_item_start_loader_class_name: BabyBackboneDataLoader  # BabyBackboneDataLoader (for cvae variant)
-    cold_item_start_bpr_dataset_class_name: BabyBackboneBPRDataset  # used in GAR
-    cold_item_start_bpr_loader_class_name: BabyBackboneBPRDataLoader  # used in GAR
-    both_dataset_class_name: BabyEndToEndDataset
-    both_loader_class_name: BabyEndToEndDataLoader
+    cf_graph_dataset_class_name: MovieLens-20MGraphDataset
+    cf_graph_loader_class_name: MovieLens-20MGraphDataLoader
+    cold_item_start_dataset_class_name: MovieLens-20MBackboneDataset  # MovieLens-20MBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: MovieLens-20MBackboneDataLoader  # MovieLens-20MBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: MovieLens-20MBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: MovieLens-20MBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: MovieLens-20MEndToEndDataset
+    both_loader_class_name: MovieLens-20MEndToEndDataLoader
+    cf_dataset_class_name: MovieLens-20MCFDataset
+    cf_loader_class_name: MovieLens-20MCFDataLoader
     train:
-        num_workers: 4
+        num_workers: 12
     test:
-        num_workers: 4
+        num_workers: 12
     multicore: True  # speed up evaluation and testing
     num_cores: 12
     root_data_path: ./data
-    raw_data_path: ./data/CiteULike
-    preprocessed_data_path: ./data/CiteULike
-    train_data_file: train_2.txt
-    valid_data_file: valid_2.txt
-    test_data_file: test_2.txt
-    cold_item_ids_file: cold_item_idx_2.npy
-    all_num_users: 5551
-    all_num_items: 16980
-    neg_k: 1  # number of negative samples per positive instance (MovieLens-like dataset)
+    raw_data_path: ./data/movielens-20m
+    preprocessed_data_path: ./data/movielens-20m
+    train_data_file: warm_emb.txt
+    valid_data_file: warm_val.txt
+    test_data_file: warm_test.txt
+    cold_valid_data_file: cold_item_val.txt
+    cold_test_data_file: cold_item_test.txt
+    warm_valid_data_file: warm_val.txt
+    warm_test_data_file: warm_test.txt
+    overall_valid_data_file: overall_val.txt
+    overall_test_data_file: overall_test.txt
+    train_item_ids_file: train_item_ids.npy
+    warm_item_ids_file: warm_item_ids.npy
+    cold_item_ids_file: cold_item_ids.npy
+    all_num_users: 138493
+    all_num_items: 24003
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True
@@ -164,9 +179,8 @@ MovieLens-20M:
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True}  # 4096 dim
-        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True}
-        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: True}  # frequency feature, used in CVAR
+        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 2783 dim
+        - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config
@@ -190,9 +204,9 @@ XING:
     cf_dataset_class_name: XINGCFDataset
     cf_loader_class_name: XINGCFDataLoader
     train:
-        num_workers: 0
+        num_workers: 12
     test:
-        num_workers: 0
+        num_workers: 12
     multicore: True  # speed up evaluation and testing
     num_cores: 12
     root_data_path: ./data
@@ -212,7 +226,6 @@ XING:
     cold_item_ids_file: cold_item_ids.npy
     all_num_users: 106881
     all_num_items: 20519
-    neg_k: 1  # number of negative samples per positive instance (MovieLens-like dataset)
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True

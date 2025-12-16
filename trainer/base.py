@@ -545,9 +545,9 @@ class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ColdItemStartBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         
-        self.get_pretrained_users_and_items_embedding()
+        self.get_backbone_pretrained_users_and_items_embedding()
     
-    def get_pretrained_users_and_items_embedding(self):
+    def get_backbone_pretrained_users_and_items_embedding(self):
         self.all_users_emb = self.train_loader.dataset.all_user_embedding
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
 
@@ -587,6 +587,11 @@ class ColdItemStartBPRTrainer(ColdItemStartTrainer):
         users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, neg_items)
         return rec_loss
+    
+
+class ColdItemStartBackboneBPRTrainer(ColdItemStartBPRTrainer, ColdItemStartBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ColdItemStartBackboneBPRTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
     
     
 class WarmColdEndToEndTrainer(RankingRecommendTrainer):

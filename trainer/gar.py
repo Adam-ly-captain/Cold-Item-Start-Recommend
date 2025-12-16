@@ -1,4 +1,4 @@
-from .base import ColdItemStartBackboneTrainer, ColdItemStartBPRTrainer
+from .base import ColdItemStartBackboneTrainer, ColdItemStartBackboneBPRTrainer
 import torch
 import tqdm
 
@@ -215,7 +215,7 @@ class GARTrainer(ColdItemStartBackboneTrainer):
         return total_loss / self.num_epochs
 
 
-class GARv2Trainer(ColdItemStartBPRTrainer, ColdItemStartBackboneTrainer):
+class GARv2Trainer(ColdItemStartBackboneBPRTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(GARv2Trainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
 

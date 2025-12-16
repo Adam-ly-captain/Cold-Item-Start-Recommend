@@ -34,9 +34,9 @@ baby:
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True, normalize: False}  # 4096 dim
-        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True, normalize: False}  # 4096 dim
-        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: True, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
+        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True,  normalize: False}  # 4096 dim
+        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True,  normalize: False}  # 4096 dim
+        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config

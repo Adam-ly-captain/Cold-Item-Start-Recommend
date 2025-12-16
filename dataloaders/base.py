@@ -452,6 +452,28 @@ class WarmColdEndToEndDataset(MultiModalDataset):
     def switch_overall_eval(self):
         self.eval_range = "overall"
         
+    def sample_neg_item(self, pos_items, user_id, k=None):
+        """
+        sample k negative items uniformly for specific user, exclude cold items
+        """
+        if k is None:
+            k = self.neg_k
+            
+        neg_items = []
+        if len(pos_items) > 0:
+            if len(self.train_item_list) - len(pos_items) <= k:
+                return self.get_user_neg_items(user_id=user_id)
+            
+            while True:
+                if k <= len(neg_items):
+                    break
+                
+                neg_item_id = np.random.randint(0, self.all_num_items)
+                if neg_item_id not in pos_items and neg_item_id not in neg_items and neg_item_id not in self.cold_item_list:
+                    neg_items.append(neg_item_id)
+                    
+        return neg_items
+        
     def __getitem__(self, index):
         if self.dataset_type == "train":
             assert len(self.bpr_samples) == self.train_data_size, "The number of samples is not equal to train data size"
@@ -559,6 +581,28 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
     
     def get_cold_items_feature_tensor(self):
         return self.get_items_feature_tensor(self.cold_item_list)
+    
+    def sample_neg_item(self, pos_items, user_id, k=None):
+        """
+        sample k negative items uniformly for specific user, exclude cold items
+        """
+        if k is None:
+            k = self.neg_k
+            
+        neg_items = []
+        if len(pos_items) > 0:
+            if len(self.warm_item_list) - len(pos_items) <= k:
+                return self.get_user_neg_items(user_id=user_id)
+            
+            while True:
+                if k <= len(neg_items):
+                    break
+                
+                neg_item_id = np.random.randint(0, self.all_num_items)
+                if neg_item_id not in pos_items and neg_item_id not in neg_items and neg_item_id not in self.cold_item_list:
+                    neg_items.append(neg_item_id)
+                    
+        return neg_items
     
     def __getitem__(self, index):
         if self.dataset_type == 'train':

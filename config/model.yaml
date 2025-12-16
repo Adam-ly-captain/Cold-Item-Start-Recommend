@@ -205,9 +205,9 @@ clcrec:
     temp_value: 0.1
     lr_lambda: 0.5
     reg_weight: 0.01
-    dim_E: 64  # generate latent vector dimension in CLCRec
+    dim_E: 128  # generate latent vector dimension in CLCRec
     num_sample: 0.3
-    neg_k: 512  # number of negative samples for contrastive learning
+    neg_k: 256  # number of negative samples for contrastive learning
 
     ## common config
     model_class_name: CLCRec
@@ -317,7 +317,7 @@ ccfcrec:
 
 aldi:
     ## special config - ALDI hyperparameters
-    hidden_dims: [200, 200]  # hidden layer dimensions for student networks
+    hidden_dims: [200, 64]  # hidden layer dimensions for student networks, the last dim must be equal to backbone_emb_dim
     alpha: 1.0      # weight for supervised BPR loss
     beta: 1.0       # weight for ranking distillation loss
     gamma: 0.5      # weight for embedding distillation loss
@@ -334,7 +334,7 @@ aldi:
     backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
     num_epochs: 1000
     batch_size: 1024         # smaller batch size for knowledge distillation
-    weight_init: truncated_normal
+    weight_init: nn_truncated_normal
     learning_rate: 0.001
     weight_decay: 1e-4      # L2 regularization
     early_stopping_patience: 20

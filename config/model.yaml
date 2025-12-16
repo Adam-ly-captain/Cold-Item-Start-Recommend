@@ -202,12 +202,12 @@ dropoutnet:
 
 clcrec:
     ## special config
-    temp_value: 0.5
+    temp_value: 0.1
     lr_lambda: 0.5
-    reg_weight: 0.1
+    reg_weight: 0.01
     dim_E: 64  # generate latent vector dimension in CLCRec
-    num_sample: 0.5
-    neg_k: 128  # number of negative samples for contrastive learning
+    num_sample: 0.3
+    neg_k: 512  # number of negative samples for contrastive learning
 
     ## common config
     model_class_name: CLCRec
@@ -314,3 +314,33 @@ ccfcrec:
     seed: 2023
     device: cuda
 
+
+aldi:
+    ## special config - ALDI hyperparameters
+    hidden_dims: [200, 200]  # hidden layer dimensions for student networks
+    alpha: 1.0      # weight for supervised BPR loss
+    beta: 1.0       # weight for ranking distillation loss
+    gamma: 0.5      # weight for embedding distillation loss
+    
+    # Tanh Weighted Sampling (TWS) parameters
+    tws: True               # enable frequency-based sample weighting
+    freq_coef_a: 1.0        # frequency coefficient a in tanh(a*freq)
+    freq_coef_M: 1.0        # maximum weight cap M in tanh(M)
+    
+    ## common config
+    model_class_name: ALDI
+    trainer_class_name: ALDITrainer
+    optimizer: adam
+    backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
+    num_epochs: 1000
+    batch_size: 1024         # smaller batch size for knowledge distillation
+    weight_init: truncated_normal
+    learning_rate: 0.001
+    weight_decay: 1e-4      # L2 regularization
+    early_stopping_patience: 20
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: aldi.pt
+    warm_backbone: True     # REQUIRED: ALDI needs CF backbone
+    seed: 2023
+    device: cuda

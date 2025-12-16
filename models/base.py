@@ -149,6 +149,14 @@ class BaseModel(nn.Module):
                         nn.init.zeros_(m.bias)
                 elif isinstance(m, nn.Embedding):
                     truncated_normal_(m.weight, mean=mean, std=std)
+        elif method == "nn_truncated_normal":
+            for m in self.modules():
+                if isinstance(m, nn.Linear):
+                    nn.init.trunc_normal_(m.weight, std=0.01)
+                    if m.bias is not None:
+                        nn.init.zeros_(m.bias)
+                elif isinstance(m, nn.Embedding):
+                    nn.init.trunc_normal_(m.weight, std=0.01)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
             

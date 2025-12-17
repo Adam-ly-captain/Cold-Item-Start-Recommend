@@ -1,3 +1,4 @@
+from multiprocessing import Process
 import numpy as np
 import pandas as pd
 import torch
@@ -88,7 +89,7 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
         assert len(valid_item_set) == len(valid_item_set - train_item_set), "Cold item ids appear not only in valid set, but in train set"
         assert len(test_item_set) == len(test_item_set - train_item_set), "Cold item ids appear not only in test set, but in train set"
 
-    all_user_set = train_user_set.union(valid_user_set).union(test_user_set)
+    all_user_set = set(train_user_set.union(valid_user_set).union(test_user_set))
     assert min(all_user_set) == 0, "User ids should start from 0"
     num_users = len(all_user_set)
     for user_id in all_user_set:
@@ -120,7 +121,7 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
 
 def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_name='baby', item_freq_scale_method="normalize", save=False, plot=False, suffix='2'):
     """
-    dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
+    source dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
     """
     train_user_set, train_item_set, train_user_hist, train_item_freq, _ = read_rec_data(data_path=train_path)
     valid_user_set, valid_item_set, valid_user_hist, valid_item_freq, _ = read_rec_data(data_path=valid_path)
@@ -577,6 +578,7 @@ def build_warm_and_cold_object_ids(
     
     df_train = pd.read_csv(os.path.join(store_path, 'warm_emb.csv'))
     train_items = df_train[cold_object_col].unique().tolist()
+    # save train item ids
     np.save(os.path.join(store_path, f'train_{cold_object}_ids.npy'), np.array(sorted(train_items)))
     print(f'[train] {cold_object} num: {len(train_items)}')
     
@@ -590,12 +592,16 @@ def build_object_self_contrast(
     user_col="user",
     item_col='item',
     train_ratings=None,
-    neg_ratio=0.7
+    neg_ratio=0.7,
+    patches=1,
+    parallel_cores=4
 ):
+    print(f"Building {target_object} self contrastive learning data...")
+    
     # store path
     store_path = os.path.join(datadir)
     if train_ratings is None:
-        train_ratings = pd.read_csv(os.path.join(store_path, 'all.csv'))
+        train_ratings = pd.read_csv(os.path.join(store_path, 'warm_emb.csv'))
     
     if target_object == "item":    
         # get users interacted with same movie
@@ -606,41 +612,127 @@ def build_object_self_contrast(
         hist = train_ratings.groupby(user_col)[item_col].apply(list)
         unique_objects = train_ratings[user_col].unique()
     
-    rows = []
-    for object_id in tqdm.tqdm(unique_objects):
-        overlap_dict = {}
-        self_hist = set(hist[object_id])
-        for other_object_id in hist.index:
-            if object_id == other_object_id:
-                continue
-            
-            # get other object history overlap
-            other_hist = hist[other_object_id]
-            overlap_objects = self_hist & set(other_hist)
-            overlap_dict[other_object_id] = len(overlap_objects)
-        
-        # sort by overlap count
-        other_ids = torch.tensor(list(overlap_dict.keys()))
-        overlaps  = torch.tensor(list(overlap_dict.values()))
-        k = int((len(unique_objects) - 1) * neg_ratio)
+    patch_size = len(unique_objects) // max(1, patches)
+    if patches > 1:
+        # parallel processing
+        def process_one_patch(
+            patch_id,
+            patch_objects,
+            hist,
+            unique_objects,
+            target_object,
+            neg_ratio,
+            store_path
+        ):
+            rows = []
+            for object_id in patch_objects:
+                overlap_dict = {}
+                self_hist = set(hist[object_id])
+                for other_object_id in hist.index:
+                    if object_id == other_object_id:
+                        continue
+                    
+                    # get other object history overlap
+                    other_hist = hist[other_object_id]
+                    overlap_objects = self_hist & set(other_hist)
+                    overlap_dict[other_object_id] = len(overlap_objects)
+                
+                # sort by overlap count
+                other_ids = torch.tensor(list(overlap_dict.keys()))
+                overlaps  = torch.tensor(list(overlap_dict.values()))
+                k = int((len(unique_objects) - 1) * neg_ratio)
 
-        # get min overlap objects as negative samples
-        neg_idx = torch.topk(
-            overlaps,
-            k=k,
-            largest=False,
-            sorted=False
-        ).indices
-        neg_samples = other_ids[neg_idx]
+                # get min overlap objects as negative samples
+                neg_idx = torch.topk(
+                    overlaps,
+                    k=k,
+                    largest=False,
+                    sorted=False
+                ).indices
+                neg_samples = other_ids[neg_idx]
+                
+                # concat results
+                rows.append({
+                    target_object + '_id': object_id,
+                    'neg_' + target_object + '_ids': neg_samples.tolist()
+                })
+            
+            df_contrast = pd.DataFrame(rows)
+            df_contrast.to_pickle(
+                os.path.join(store_path, f'{target_object}_self_contrast_patch_{patch_id}.pkl')
+            )
         
-        # concat results
-        rows.append({
-            target_object + '_id': object_id,
-            'neg_' + target_object + '_ids': neg_samples.numpy()
-        })
-    
-    df_contrast = pd.DataFrame(rows)
-    df_contrast.to_pickle(os.path.join(store_path, f'{target_object}_self_contrast.pkl'))
+        # save results every patch_size objects to reduce memory usage
+        n = len(unique_objects)
+        processes = []
+        parallel_steps = patches // parallel_cores + 1
+        step = 1
+        for patch_id in range(patches):
+            start = patch_id * patch_size
+            end = min((patch_id + 1) * patch_size, n)
+            if start >= end:
+                break
+
+            patch_objects = unique_objects[start:end]
+
+            p = Process(
+                target=process_one_patch,
+                args=(
+                    patch_id,
+                    patch_objects,
+                    hist,
+                    unique_objects,
+                    target_object,
+                    neg_ratio,
+                    store_path
+                )
+            )
+            p.start()
+            processes.append(p)
+
+            if len(processes) >= parallel_cores or (patch_id + 1) == patches:
+                for p in processes:
+                    p.join()
+                processes = []
+                print(f"Finished step {step} / {parallel_steps}")
+                step += 1
+    else:
+        # one core, one process
+        rows = []
+        for object_id in tqdm.tqdm(unique_objects):
+            overlap_dict = {}
+            self_hist = set(hist[object_id])
+            for other_object_id in hist.index:
+                if object_id == other_object_id:
+                    continue
+                
+                # get other object history overlap
+                other_hist = hist[other_object_id]
+                overlap_objects = self_hist & set(other_hist)
+                overlap_dict[other_object_id] = len(overlap_objects)
+            
+            # sort by overlap count
+            other_ids = torch.tensor(list(overlap_dict.keys()))
+            overlaps  = torch.tensor(list(overlap_dict.values()))
+            k = int((len(unique_objects) - 1) * neg_ratio)
+
+            # get min overlap objects as negative samples
+            neg_idx = torch.topk(
+                overlaps,
+                k=k,
+                largest=False,
+                sorted=False
+            ).indices
+            neg_samples = other_ids[neg_idx]
+            
+            # concat results
+            rows.append({
+                target_object + '_id': object_id,
+                'neg_' + target_object + '_ids': neg_samples.numpy()
+            })
+        
+        df_contrast = pd.DataFrame(rows)
+        df_contrast.to_pickle(os.path.join(store_path, f'{target_object}_self_contrast.pkl'))
 
 
 def build_train_neg_samples_for_each_user(
@@ -650,6 +742,8 @@ def build_train_neg_samples_for_each_user(
     train_ratings=None,
     neg_samples=1024
 ):
+    print("Building negative samples for each user...")
+    
     # store path
     store_path = os.path.join(datadir)
     if train_ratings is None:
@@ -687,8 +781,12 @@ def build_train_neg_samples_for_each_rating(
     user_col="user",
     item_col='item',
     train_ratings=None,
-    neg_samples=512
+    neg_samples=512,
+    patches=1,
+    parallel_cores=4
 ):
+    print("Building negative samples for each rating...")
+    
     # store path
     store_path = os.path.join(datadir)
     if train_ratings is None:
@@ -700,25 +798,105 @@ def build_train_neg_samples_for_each_rating(
     # get all items in training set, exclude cold items
     all_train_items = set(train_ratings[item_col].unique().tolist())
     
-    rows = []
-    for _, row in tqdm.tqdm(train_ratings.iterrows()):
-        pos_items = train_user_pos.get_group(row[user_col]).tolist()
-        neg_items = list(all_train_items - set(pos_items))
+    patch_size = len(train_ratings) // max(1, patches)
+    if patches > 1:
+        def process_one_patch(
+            patch_id,
+            patch_df,
+            user_col,
+            item_col,
+            all_train_items,
+            train_user_pos,
+            neg_samples,
+            store_path
+        ):
+            rows = []
+
+            for _, row in patch_df.iterrows():
+                pos_items = train_user_pos.get_group(row[user_col]).tolist()
+                neg_items = list(all_train_items - set(pos_items))
+
+                if len(neg_items) >= neg_samples:
+                    neg_items = random.sample(neg_items, neg_samples)
+                else:
+                    neg_items = random.choices(neg_items, k=neg_samples)
+
+                rows.append({
+                    'user_id': row[user_col],
+                    'pos_item_id': row[item_col],
+                    'neg_item_ids': np.array(neg_items, dtype=np.int32)  # instead of int64 to save space
+                })
+
+            df_neg = pd.DataFrame(rows)
+            df_neg.to_pickle(
+                os.path.join(store_path, f'user_pos_neg_samples_each_rating_patch_{patch_id}.pkl')
+            )
         
-        # sample negative items
-        if len(neg_items) >= neg_samples:
-            neg_items = random.sample(neg_items, neg_samples)
-        else:
-            neg_items = random.choices(neg_items, k=neg_samples)
-        # concat results
-        rows.append({
-            'user_id': row[user_col],
-            'pos_item_id': row[item_col],
-            'neg_item_ids': np.array(neg_items)
-        })
-    
-    df_neg = pd.DataFrame(rows)
-    df_neg.to_pickle(os.path.join(store_path, f'user_pos_neg_samples_each_rating.pkl'))
+        # save results every patch_size ratings to reduce memory usage
+        n = len(train_ratings)
+        processes = []
+        parallel_steps = patches // parallel_cores + 1
+        step = 1
+        for patch_id in range(patches):
+            start = patch_id * patch_size
+            end = min((patch_id + 1) * patch_size, n)
+            if start >= end:
+                break
+
+            patch_df = train_ratings.iloc[start:end]
+
+            p = Process(
+                target=process_one_patch,
+                args=(
+                    patch_id,
+                    patch_df,
+                    user_col,
+                    item_col,
+                    all_train_items,
+                    train_user_pos,
+                    neg_samples,
+                    store_path
+                )
+            )
+            processes.append(p)
+
+            if len(processes) % parallel_cores == 0:
+                # start parallel processes
+                for proc in processes:
+                    proc.start()
+                # wait for all to finish
+                for proc in processes:
+                    proc.join()
+                processes = []
+                print(f"Completed parallel step {step}/{parallel_steps}")
+                step += 1
+        
+        for proc in processes:
+            proc.start()
+        for proc in processes:
+            proc.join()
+        print("Completed all parallel patches.")
+        
+    else:
+        rows = []
+        for _, row in tqdm.tqdm(train_ratings.iterrows()):
+            pos_items = train_user_pos.get_group(row[user_col]).tolist()
+            neg_items = list(all_train_items - set(pos_items))
+            
+            # sample negative items
+            if len(neg_items) >= neg_samples:
+                neg_items = random.sample(neg_items, neg_samples)
+            else:
+                neg_items = random.choices(neg_items, k=neg_samples)
+            # concat results
+            rows.append({
+                'user_id': row[user_col],
+                'pos_item_id': row[item_col],
+                'neg_item_ids': np.array(neg_items)
+            })
+        
+        df_neg = pd.DataFrame(rows)
+        df_neg.to_pickle(os.path.join(store_path, f'user_pos_neg_samples_each_rating.pkl'))
 
 
 def build_ccfcrec_neg_users(
@@ -727,6 +905,8 @@ def build_ccfcrec_neg_users(
     item_col='item',
     train_rating=None,
 ):
+    print("Building negative users for training data...")
+    
     if train_rating is None:
         train_rating = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
         
@@ -746,9 +926,176 @@ def build_ccfcrec_neg_users(
     
     # save updated train_rating
     train_rating.to_csv(os.path.join(datadir, 'warm_emb_with_neg_users.csv'), index=False)
+    convert_rating_csv_to_line_txt(
+        csv_path=os.path.join(datadir, 'warm_emb_with_neg_users.csv'),
+        user_col=user_col,
+        item_col=item_col
+    )
 
 
+def rebuild_user_item_ids(
+    datadir="./CiteULike", 
+    cold_object="item",
+    user_col="user",
+    item_col='item'
+):
+    # rebuild user and item ids to make them continuous from 0 to N-1
+    print("Rebuilding user and item ids...")
+    
+    store_path = os.path.join(datadir)
+    
+    warm_data = pd.read_csv(os.path.join(store_path, 'warm_emb_with_neg_users.csv'))
+    warm_test = pd.read_csv(os.path.join(store_path, 'warm_test.csv'))
+    warm_val = pd.read_csv(os.path.join(store_path, 'warm_val.csv'))
+    overall_test = pd.read_csv(os.path.join(store_path, 'overall_test.csv'))
+    overall_val = pd.read_csv(os.path.join(store_path, 'overall_val.csv'))
+    cold_test = pd.read_csv(os.path.join(store_path, 'cold_item_test.csv'))
+    cold_val = pd.read_csv(os.path.join(store_path, 'cold_item_val.csv'))
+    warm_data_not_neg = pd.read_csv(os.path.join(store_path, 'warm_emb.csv'))
+    
+    new_all_ratings = pd.concat([warm_data, warm_test, warm_val, overall_test, overall_val, cold_test, cold_val, warm_data_not_neg], ignore_index=True)
+    new_user_ids_mapping = {old_id: new_id for new_id, old_id in enumerate(new_all_ratings['reviewerID'].unique())}
+    new_item_ids_mapping = {old_id: new_id for new_id, old_id in enumerate(new_all_ratings['asin'].unique())}
+    
+    warm_data[user_col] = warm_data[user_col].map(new_user_ids_mapping)
+    warm_test[user_col] = warm_test[user_col].map(new_user_ids_mapping)
+    warm_val[user_col] = warm_val[user_col].map(new_user_ids_mapping)
+    overall_test[user_col] = overall_test[user_col].map(new_user_ids_mapping)
+    overall_val[user_col] = overall_val[user_col].map(new_user_ids_mapping)
+    cold_test[user_col] = cold_test[user_col].map(new_user_ids_mapping)
+    cold_val[user_col] = cold_val[user_col].map(new_user_ids_mapping)
+    warm_data_not_neg[user_col] = warm_data_not_neg[user_col].map(new_user_ids_mapping)
+
+    warm_data[item_col] = warm_data[item_col].map(new_item_ids_mapping)
+    warm_test[item_col] = warm_test[item_col].map(new_item_ids_mapping)
+    warm_val[item_col] = warm_val[item_col].map(new_item_ids_mapping)
+    overall_test[item_col] = overall_test[item_col].map(new_item_ids_mapping)
+    overall_val[item_col] = overall_val[item_col].map(new_item_ids_mapping)
+    cold_test[item_col] = cold_test[item_col].map(new_item_ids_mapping)
+    cold_val[item_col] = cold_val[item_col].map(new_item_ids_mapping)
+    warm_data_not_neg[item_col] = warm_data_not_neg[item_col].map(new_item_ids_mapping)
+
+    # save back
+    warm_data.to_csv('./VG/warm_emb_with_neg_users.csv', index=False)
+    warm_test.to_csv('./VG/warm_test.csv', index=False)
+    warm_val.to_csv('./VG/warm_val.csv', index=False)
+    overall_test.to_csv('./VG/overall_test.csv', index=False)
+    overall_val.to_csv('./VG/overall_val.csv', index=False)
+    cold_test.to_csv('./VG/cold_item_test.csv', index=False)
+    cold_val.to_csv('./VG/cold_item_val.csv', index=False)
+    warm_data_not_neg.to_csv('./VG/warm_emb.csv', index=False)
+    
+    # convert to line txt
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/overall_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/overall_val.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb_with_neg_users.csv', user_col=user_col, item_col=item_col)
+    
+    # rebuild warm and cold object ids
+    build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+        
+        
 def build_cold_start_dataset_pipeline(
+    datadir="./CiteULike", 
+    rating_csv="all", 
+    cold_object="item",
+    user_col="user",
+    item_col='item',
+    warm_ratio=0.8, 
+    warm_split=[0.8, 0.1, 0.1], 
+    cold_split=[0.5, 0.5],
+    neg_ratio=0.3,
+    neg_sample_mode='per_rating',  # or 'per_user'
+    neg_samples=512,  # recommended 2048 for 'per_user', 512 for 'per_rating'
+    parallel_patches=1,
+    parallel_cores=4
+):
+    # # split dataset
+    # print("Splitting dataset into warm and cold subsets...")
+    # split_dataset_to_warm_and_cold_task(
+    #     datadir=datadir,
+    #     dataset=rating_csv,
+    #     cold_object=cold_object,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     warm_ratio=warm_ratio,
+    #     warm_split=warm_split,
+    #     cold_split=cold_split
+    # )
+
+    # # convert csv to line txt to adapt my training architecture
+    # print("Converting rating CSV files to line TXT files...")
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    
+    # # for end-to-end evaluation
+    # print("Building overall test/valid datasets...")
+    # build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    # print("Building warm and cold object ids...")
+    # build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    
+    # build object self contrastive learning data
+    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    # build_object_self_contrast(
+    #     datadir=datadir,
+    #     target_object="item",
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     train_ratings=train_ratings,
+    #     neg_ratio=neg_ratio,
+    #     patches=1  # not parallel for item self-contrastive
+    # )
+
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="user",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio,
+        patches=parallel_patches,
+        parallel_cores=parallel_cores
+    )
+    
+    # build_ccfcrec_neg_users(
+    #     datadir=datadir,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     train_rating=train_ratings
+    # )
+    
+    # if neg_sample_mode == 'per_rating':
+    #     build_train_neg_samples_for_each_rating(
+    #         datadir=datadir,
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_samples=neg_samples,
+    #         patches=parallel_patches,
+    #         parallel_cores=parallel_cores
+    #     )
+    # else:
+    #     build_train_neg_samples_for_each_user(
+    #         datadir=datadir,
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_samples=neg_samples
+    #     )
+    
+    if cold_object == "item":
+        dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')
+        print("Dataset info:", dataset_info)
+
+
+def build_cold_start_dataset_pipeline_parallel(
     datadir="./CiteULike", 
     rating_csv="all", 
     cold_object="item",
@@ -761,81 +1108,104 @@ def build_cold_start_dataset_pipeline(
     neg_sample_mode='per_rating',  # or 'per_user'
     neg_samples=512  # recommended 2048 for 'per_user', 512 for 'per_rating'
 ):
-    # split dataset
-    print("Splitting dataset into warm and cold subsets...")
-    split_dataset_to_warm_and_cold_task(
-        datadir=datadir,
-        dataset=rating_csv,
-        cold_object=cold_object,
-        user_col=user_col,
-        item_col=item_col,
-        warm_ratio=warm_ratio,
-        warm_split=warm_split,
-        cold_split=cold_split
-    )
+    # # split dataset
+    # print("Splitting dataset into warm and cold subsets...")
+    # split_dataset_to_warm_and_cold_task(
+    #     datadir=datadir,
+    #     dataset=rating_csv,
+    #     cold_object=cold_object,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     warm_ratio=warm_ratio,
+    #     warm_split=warm_split,
+    #     cold_split=cold_split
+    # )
 
-    # convert csv to line txt to adapt my training architecture
-    print("Converting rating CSV files to line TXT files...")
-    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
-    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
-    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
-    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
-    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    # # convert csv to line txt to adapt my training architecture
+    # print("Converting rating CSV files to line TXT files...")
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
     
-    # for end-to-end evaluation
-    print("Building overall test/valid datasets...")
-    build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
-    print("Building warm and cold object ids...")
-    build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    # # for end-to-end evaluation
+    # print("Building overall test/valid datasets...")
+    # build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    # print("Building warm and cold object ids...")
+    # build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
     
-    # build object self contrastive learning data
-    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
-    print("Building item self contrastive learning data...")
-    build_object_self_contrast(
-        datadir=datadir,
-        target_object="item",
-        user_col=user_col,
-        item_col=item_col,
-        train_ratings=train_ratings,
-        neg_ratio=neg_ratio
-    )
+    # # build object self contrastive learning data
+    # train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    # p_item = Process(
+    #     target=build_object_self_contrast,
+    #     kwargs=dict(
+    #         datadir=datadir,
+    #         target_object="item",
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_ratio=neg_ratio
+    #     )
+    # )
+
+    # p_user = Process(
+    #     target=build_object_self_contrast,
+    #     kwargs=dict(
+    #         datadir=datadir,
+    #         target_object="user",
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_ratio=neg_ratio
+    #     )
+    # )
     
-    print("Building item self contrastive learning data...")
-    build_object_self_contrast(
-        datadir=datadir,
-        target_object="user",
-        user_col=user_col,
-        item_col=item_col,
-        train_ratings=train_ratings,
-        neg_ratio=neg_ratio
-    )
+    # p_item.start()
+    # p_user.start()
+    # p_item.join()
+    # p_user.join()
     
-    print("Building negative users for training data...")
-    build_ccfcrec_neg_users(
-        datadir=datadir,
-        user_col=user_col,
-        item_col=item_col,
-        train_rating=train_ratings
-    )
+    # p_neg_user = Process(
+    #     target=build_ccfcrec_neg_users,
+    #     kwargs=dict(
+    #         datadir=datadir,
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_rating=train_ratings
+    #     )
+    # )
     
-    print("Building negative samples for training data...")
-    if neg_sample_mode == 'per_rating':
-        build_train_neg_samples_for_each_rating(
-            datadir=datadir,
-            user_col=user_col,
-            item_col=item_col,
-            train_ratings=train_ratings,
-            neg_samples=neg_samples
-        )
-    else:
-        build_train_neg_samples_for_each_user(
-            datadir=datadir,
-            user_col=user_col,
-            item_col=item_col,
-            train_ratings=train_ratings,
-            neg_samples=neg_samples
-        )
+    # p_neg_user.start()
+    # p_neg_user.join()
+    
+    # if neg_sample_mode == 'per_rating':
+    #     p_neg = Process(
+    #         target=build_train_neg_samples_for_each_rating,
+    #         kwargs=dict(
+    #             datadir=datadir,
+    #             user_col=user_col,
+    #             item_col=item_col,
+    #             train_ratings=train_ratings,
+    #             neg_samples=neg_samples
+    #         )
+    #     )
+    # else:
+    #     p_neg = Process(
+    #         target=build_train_neg_samples_for_each_user,
+    #         kwargs=dict(
+    #             datadir=datadir,
+    #             user_col=user_col,
+    #             item_col=item_col,
+    #             train_ratings=train_ratings,
+    #             neg_samples=neg_samples
+    #         )
+    #     )
+
+    # p_neg.start()
+    # p_neg.join()
     
     if cold_object == "item":
         dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')
         print("Dataset info:", dataset_info)
+

@@ -92,6 +92,7 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     all_user_set = set(train_user_set.union(valid_user_set).union(test_user_set))
     assert min(all_user_set) == 0, "User ids should start from 0"
     num_users = len(all_user_set)
+    print(len(all_user_set))
     for user_id in all_user_set:
         assert user_id >= 0 and user_id < num_users, f"User id {user_id} is out of range [0, {num_users})"
     
@@ -353,8 +354,8 @@ def split_dataset_to_warm_and_cold_task(
     print('Duplicated :%d -> %d' % (origin_len, new_len))
 
     # statistics
-    user_num = max(df[user_col]) + 1
-    item_num = max(df[item_col]) + 1
+    user_num = len(df[user_col].unique())
+    item_num = len(df[item_col].unique())
     info_dict = {'user': user_num, 'item': item_num}
     info_dict_path = os.path.join(store_path, 'n_user_item.pkl')
     pickle.dump(info_dict, open(info_dict_path, 'wb'))
@@ -377,6 +378,12 @@ def split_dataset_to_warm_and_cold_task(
 
     df_warm = df.loc[warm_idx]
     df_cold = df.loc[cold_idx]
+
+    # some users are only in df_cold, not in df_warm, need to be removed from cold to warm
+    cold_only_users = set(df_cold[user_col]) - set(df_warm[user_col])
+    df_warm = pd.concat([df_warm, df_cold[df_cold[user_col].isin(cold_only_users)]])
+    df_cold = df_cold[~df_cold[user_col].isin(cold_only_users)]
+
     print("[Split]\tuser\titem\trecord")
     print("warm\t{}\t{}\t{}".format(len(set(df_warm[user_col])), len(set(df_warm[item_col])), df_warm.shape[0]))
     print("cold\t{}\t{}\t{}".format(len(set(df_cold[user_col])), len(set(df_cold[item_col])), df_cold.shape[0]))
@@ -937,7 +944,8 @@ def rebuild_user_item_ids(
     datadir="./CiteULike", 
     cold_object="item",
     user_col="user",
-    item_col='item'
+    item_col='item',
+    has_attr=True
 ):
     # rebuild user and item ids to make them continuous from 0 to N-1
     print("Rebuilding user and item ids...")
@@ -952,12 +960,15 @@ def rebuild_user_item_ids(
     cold_test = pd.read_csv(os.path.join(store_path, 'cold_item_test.csv'))
     cold_val = pd.read_csv(os.path.join(store_path, 'cold_item_val.csv'))
     warm_data_not_neg = pd.read_csv(os.path.join(store_path, 'warm_emb.csv'))
+    if has_attr:
+        attr = pd.read_pickle(os.path.join(datadir, 'processed_item_attr.pkl'))
     
     new_all_ratings = pd.concat([warm_data, warm_test, warm_val, overall_test, overall_val, cold_test, cold_val, warm_data_not_neg], ignore_index=True)
     new_user_ids_mapping = {old_id: new_id for new_id, old_id in enumerate(new_all_ratings['reviewerID'].unique())}
     new_item_ids_mapping = {old_id: new_id for new_id, old_id in enumerate(new_all_ratings['asin'].unique())}
     
     warm_data[user_col] = warm_data[user_col].map(new_user_ids_mapping)
+    warm_data['neg_user'] = warm_data['neg_user'].map(new_user_ids_mapping)
     warm_test[user_col] = warm_test[user_col].map(new_user_ids_mapping)
     warm_val[user_col] = warm_val[user_col].map(new_user_ids_mapping)
     overall_test[user_col] = overall_test[user_col].map(new_user_ids_mapping)
@@ -974,16 +985,19 @@ def rebuild_user_item_ids(
     cold_test[item_col] = cold_test[item_col].map(new_item_ids_mapping)
     cold_val[item_col] = cold_val[item_col].map(new_item_ids_mapping)
     warm_data_not_neg[item_col] = warm_data_not_neg[item_col].map(new_item_ids_mapping)
+    if has_attr:
+        attr[item_col] = attr[item_col].map(new_item_ids_mapping)
+        attr.to_pickle(f'{datadir}/processed_item_attr.pkl')
 
     # save back
-    warm_data.to_csv('./VG/warm_emb_with_neg_users.csv', index=False)
-    warm_test.to_csv('./VG/warm_test.csv', index=False)
-    warm_val.to_csv('./VG/warm_val.csv', index=False)
-    overall_test.to_csv('./VG/overall_test.csv', index=False)
-    overall_val.to_csv('./VG/overall_val.csv', index=False)
-    cold_test.to_csv('./VG/cold_item_test.csv', index=False)
-    cold_val.to_csv('./VG/cold_item_val.csv', index=False)
-    warm_data_not_neg.to_csv('./VG/warm_emb.csv', index=False)
+    warm_data.to_csv(f'{datadir}/warm_emb_with_neg_users.csv', index=False)
+    warm_test.to_csv(f'{datadir}/warm_test.csv', index=False)
+    warm_val.to_csv(f'{datadir}/warm_val.csv', index=False)
+    overall_test.to_csv(f'{datadir}/overall_test.csv', index=False)
+    overall_val.to_csv(f'{datadir}/overall_val.csv', index=False)
+    cold_test.to_csv(f'{datadir}/cold_item_test.csv', index=False)
+    cold_val.to_csv(f'{datadir}/cold_item_val.csv', index=False)
+    warm_data_not_neg.to_csv(f'{datadir}/warm_emb.csv', index=False)
     
     # convert to line txt
     convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
@@ -1014,44 +1028,52 @@ def build_cold_start_dataset_pipeline(
     parallel_patches=1,
     parallel_cores=4
 ):
-    # # split dataset
-    # print("Splitting dataset into warm and cold subsets...")
-    # split_dataset_to_warm_and_cold_task(
+    # split dataset
+    print("Splitting dataset into warm and cold subsets...")
+    split_dataset_to_warm_and_cold_task(
+        datadir=datadir,
+        dataset=rating_csv,
+        cold_object=cold_object,
+        user_col=user_col,
+        item_col=item_col,
+        warm_ratio=warm_ratio,
+        warm_split=warm_split,
+        cold_split=cold_split
+    )
+
+    # convert csv to line txt to adapt my training architecture
+    print("Converting rating CSV files to line TXT files...")
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    
+    # for end-to-end evaluation
+    print("Building overall test/valid datasets...")
+    build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    print("Building warm and cold object ids...")
+    build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    
+    # # rebuild user and item ids to make them continuous
+    # rebuild_user_item_ids(
     #     datadir=datadir,
-    #     dataset=rating_csv,
     #     cold_object=cold_object,
     #     user_col=user_col,
-    #     item_col=item_col,
-    #     warm_ratio=warm_ratio,
-    #     warm_split=warm_split,
-    #     cold_split=cold_split
+    #     item_col=item_col
     # )
-
-    # # convert csv to line txt to adapt my training architecture
-    # print("Converting rating CSV files to line TXT files...")
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
-    
-    # # for end-to-end evaluation
-    # print("Building overall test/valid datasets...")
-    # build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
-    # print("Building warm and cold object ids...")
-    # build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
     
     # build object self contrastive learning data
     train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
-    # build_object_self_contrast(
-    #     datadir=datadir,
-    #     target_object="item",
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     train_ratings=train_ratings,
-    #     neg_ratio=neg_ratio,
-    #     patches=1  # not parallel for item self-contrastive
-    # )
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="item",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio,
+        patches=1  # not parallel for item self-contrastive
+    )
 
     build_object_self_contrast(
         datadir=datadir,
@@ -1064,31 +1086,31 @@ def build_cold_start_dataset_pipeline(
         parallel_cores=parallel_cores
     )
     
-    # build_ccfcrec_neg_users(
-    #     datadir=datadir,
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     train_rating=train_ratings
-    # )
+    build_ccfcrec_neg_users(
+        datadir=datadir,
+        user_col=user_col,
+        item_col=item_col,
+        train_rating=train_ratings
+    )
     
-    # if neg_sample_mode == 'per_rating':
-    #     build_train_neg_samples_for_each_rating(
-    #         datadir=datadir,
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_samples=neg_samples,
-    #         patches=parallel_patches,
-    #         parallel_cores=parallel_cores
-    #     )
-    # else:
-    #     build_train_neg_samples_for_each_user(
-    #         datadir=datadir,
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_samples=neg_samples
-    #     )
+    if neg_sample_mode == 'per_rating':
+        build_train_neg_samples_for_each_rating(
+            datadir=datadir,
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_samples=neg_samples,
+            patches=parallel_patches,
+            parallel_cores=parallel_cores
+        )
+    else:
+        build_train_neg_samples_for_each_user(
+            datadir=datadir,
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_samples=neg_samples
+        )
     
     if cold_object == "item":
         dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')
@@ -1104,108 +1126,115 @@ def build_cold_start_dataset_pipeline_parallel(
     warm_ratio=0.8, 
     warm_split=[0.8, 0.1, 0.1], 
     cold_split=[0.5, 0.5],
-    neg_ratio=0.7,
+    neg_ratio=0.3,
     neg_sample_mode='per_rating',  # or 'per_user'
     neg_samples=512  # recommended 2048 for 'per_user', 512 for 'per_rating'
 ):
-    # # split dataset
-    # print("Splitting dataset into warm and cold subsets...")
-    # split_dataset_to_warm_and_cold_task(
+    # split dataset
+    print("Splitting dataset into warm and cold subsets...")
+    split_dataset_to_warm_and_cold_task(
+        datadir=datadir,
+        dataset=rating_csv,
+        cold_object=cold_object,
+        user_col=user_col,
+        item_col=item_col,
+        warm_ratio=warm_ratio,
+        warm_split=warm_split,
+        cold_split=cold_split
+    )
+
+    # convert csv to line txt to adapt my training architecture
+    print("Converting rating CSV files to line TXT files...")
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
+    convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    
+    # for end-to-end evaluation
+    print("Building overall test/valid datasets...")
+    build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    print("Building warm and cold object ids...")
+    build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+        
+    # rebuild user and item ids to make them continuous
+    # rebuild_user_item_ids(
     #     datadir=datadir,
-    #     dataset=rating_csv,
     #     cold_object=cold_object,
     #     user_col=user_col,
-    #     item_col=item_col,
-    #     warm_ratio=warm_ratio,
-    #     warm_split=warm_split,
-    #     cold_split=cold_split
+    #     item_col=item_col
     # )
+    
+    # build object self contrastive learning data
+    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    p_item = Process(
+        target=build_object_self_contrast,
+        kwargs=dict(
+            datadir=datadir,
+            target_object="item",
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_ratio=neg_ratio
+        )
+    )
 
-    # # convert csv to line txt to adapt my training architecture
-    # print("Converting rating CSV files to line TXT files...")
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_emb.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_test.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/warm_val.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_test.csv', user_col=user_col, item_col=item_col)
-    # convert_rating_csv_to_line_txt(csv_path=f'{datadir}/cold_{cold_object}_val.csv', user_col=user_col, item_col=item_col)
+    p_user = Process(
+        target=build_object_self_contrast,
+        kwargs=dict(
+            datadir=datadir,
+            target_object="user",
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_ratio=neg_ratio
+        )
+    )
     
-    # # for end-to-end evaluation
-    # print("Building overall test/valid datasets...")
-    # build_overall_test_valid_dataset(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
-    # print("Building warm and cold object ids...")
-    # build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
+    p_item.start()
+    p_user.start()
+    p_item.join()
+    p_user.join()
     
-    # # build object self contrastive learning data
-    # train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
-    # p_item = Process(
-    #     target=build_object_self_contrast,
-    #     kwargs=dict(
-    #         datadir=datadir,
-    #         target_object="item",
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_ratio=neg_ratio
-    #     )
-    # )
+    p_neg_user = Process(
+        target=build_ccfcrec_neg_users,
+        kwargs=dict(
+            datadir=datadir,
+            user_col=user_col,
+            item_col=item_col,
+            train_rating=train_ratings
+        )
+    )
+    
+    p_neg_user.start()
+    p_neg_user.join()
+    
+    if neg_sample_mode == 'per_rating':
+        p_neg = Process(
+            target=build_train_neg_samples_for_each_rating,
+            kwargs=dict(
+                datadir=datadir,
+                user_col=user_col,
+                item_col=item_col,
+                train_ratings=train_ratings,
+                neg_samples=neg_samples
+            )
+        )
+    else:
+        p_neg = Process(
+            target=build_train_neg_samples_for_each_user,
+            kwargs=dict(
+                datadir=datadir,
+                user_col=user_col,
+                item_col=item_col,
+                train_ratings=train_ratings,
+                neg_samples=neg_samples
+            )
+        )
 
-    # p_user = Process(
-    #     target=build_object_self_contrast,
-    #     kwargs=dict(
-    #         datadir=datadir,
-    #         target_object="user",
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_ratio=neg_ratio
-    #     )
-    # )
-    
-    # p_item.start()
-    # p_user.start()
-    # p_item.join()
-    # p_user.join()
-    
-    # p_neg_user = Process(
-    #     target=build_ccfcrec_neg_users,
-    #     kwargs=dict(
-    #         datadir=datadir,
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_rating=train_ratings
-    #     )
-    # )
-    
-    # p_neg_user.start()
-    # p_neg_user.join()
-    
-    # if neg_sample_mode == 'per_rating':
-    #     p_neg = Process(
-    #         target=build_train_neg_samples_for_each_rating,
-    #         kwargs=dict(
-    #             datadir=datadir,
-    #             user_col=user_col,
-    #             item_col=item_col,
-    #             train_ratings=train_ratings,
-    #             neg_samples=neg_samples
-    #         )
-    #     )
-    # else:
-    #     p_neg = Process(
-    #         target=build_train_neg_samples_for_each_user,
-    #         kwargs=dict(
-    #             datadir=datadir,
-    #             user_col=user_col,
-    #             item_col=item_col,
-    #             train_ratings=train_ratings,
-    #             neg_samples=neg_samples
-    #         )
-    #     )
-
-    # p_neg.start()
-    # p_neg.join()
+    p_neg.start()
+    p_neg.join()
     
     if cold_object == "item":
         dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')
         print("Dataset info:", dataset_info)
-

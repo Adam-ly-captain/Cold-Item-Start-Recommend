@@ -92,7 +92,7 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     all_user_set = set(train_user_set.union(valid_user_set).union(test_user_set))
     assert min(all_user_set) == 0, "User ids should start from 0"
     num_users = len(all_user_set)
-    print(len(all_user_set))
+    print(max(all_user_set))
     for user_id in all_user_set:
         assert user_id >= 0 and user_id < num_users, f"User id {user_id} is out of range [0, {num_users})"
     
@@ -383,6 +383,10 @@ def split_dataset_to_warm_and_cold_task(
     cold_only_users = set(df_cold[user_col]) - set(df_warm[user_col])
     df_warm = pd.concat([df_warm, df_cold[df_cold[user_col].isin(cold_only_users)]])
     df_cold = df_cold[~df_cold[user_col].isin(cold_only_users)]
+
+    # update idx
+    warm_idx = np.array(df_warm.index)
+    cold_idx = np.array(df_cold.index)
 
     print("[Split]\tuser\titem\trecord")
     print("warm\t{}\t{}\t{}".format(len(set(df_warm[user_col])), len(set(df_warm[item_col])), df_warm.shape[0]))

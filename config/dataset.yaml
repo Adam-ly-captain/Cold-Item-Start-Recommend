@@ -248,3 +248,60 @@ XING:
     item_id_feat_name: item_id  # used in CTR task
     device: cuda
 
+
+VG:
+    dataset_name: Amazon-VG-2018
+    cf_graph_dataset_class_name: VGGraphDataset
+    cf_graph_loader_class_name: VGGraphDataLoader
+    cold_item_start_dataset_class_name: VGBackboneDataset  # VGBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: VGBackboneDataLoader  # VGBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: VGBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: VGBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: VGEndToEndDataset
+    both_loader_class_name: VGEndToEndDataLoader
+    cf_dataset_class_name: VGCFDataset
+    cf_loader_class_name: VGCFDataLoader
+    train:
+        num_workers: 12
+    test:
+        num_workers: 12
+    multicore: True  # speed up evaluation and testing
+    num_cores: 12
+    root_data_path: ./data
+    raw_data_path: ./data/VG
+    preprocessed_data_path: ./data/VG
+    train_data_file: warm_emb.txt
+    valid_data_file: warm_val.txt
+    test_data_file: warm_test.txt
+    cold_valid_data_file: cold_item_val.txt
+    cold_test_data_file: cold_item_test.txt
+    warm_valid_data_file: warm_val.txt
+    warm_test_data_file: warm_test.txt
+    overall_valid_data_file: overall_val.txt
+    overall_test_data_file: overall_test.txt
+    train_item_ids_file: train_item_ids.npy
+    warm_item_ids_file: warm_item_ids.npy
+    cold_item_ids_file: cold_item_ids.npy
+    all_num_users: 52965
+    all_num_items: 35321
+    top_k: [10, 20, 50]
+    sample_strategy: original  # full, probabilistic or original
+    valid_dataset: True
+    A_split: False
+    A_n_fold: 100
+    checkpoint_path: ./results/checkpoints
+    # user_embedding_file: vsgcl_uemb_baby.pt
+    # item_embedding_file: vsgcl_iemb_baby.pt
+    user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
+    side_info:  # multi-modal side information, feature dim will be calculated automatically
+        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 2783 dim
+        - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
+    
+    ## gorec
+    num_clusters: 2000  # gorec specific config
+    cluster_label_file: cluster_label.npy  # gorec specific config
+    #########
+
+    item_id_feat_name: item_id  # used in CTR task
+    device: cuda

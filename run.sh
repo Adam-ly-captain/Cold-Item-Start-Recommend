@@ -11,6 +11,7 @@ tensorboard --logdir logs/runs
 # ---------------------------- run BPRMF ---------------------------------
 python main.py --model bprmf --dataset gowalla --task cf --mode train --tensorboard
 python main.py --model bprmf --dataset XING --task cf --mode train --tensorboard
+python main.py --model bprmf --dataset CiteULike --task cf --mode train --tensorboard
 
 
 # --------------------------- run LightGCN --------------------------------
@@ -63,4 +64,7 @@ python main.py --model aldi --dataset CiteULike --task cold_item_start --mode tr
 
 
 # --------------------------- run USIM -----------------------------------
+## ------------------------- USIM - MLP ---------------------------------
+python main.py --model usim-mlp --dataset CiteULike --task cold_item_start --mode train   # need backbone
+## -------------------------- USIM --------------------------------------
 python main.py --model usim --dataset CiteULike --task rl --mode train

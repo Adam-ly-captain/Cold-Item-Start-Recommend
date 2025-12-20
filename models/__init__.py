@@ -10,3 +10,4 @@ from .dropoutnet import DropoutNet
 from .clcrec import CLCRec
 from .gar import GAR, GARv2
 from .aldi import ALDI
+from .usim import USIM

@@ -1,0 +1,73 @@
+from .base import RLActorCriticWarmColdEndToEndBackboneTrainer
+
+
+class USIMTrainer(RLActorCriticWarmColdEndToEndBackboneTrainer):
+    def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(USIMTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        
+        self.rec_model.load_warm_model_embedding(self.all_users_emb, self.all_items_emb)  # customized for USIM
+        
+        # FIX: Load pretrained MLP weights for content mapper
+        self.load_MLP_pretrained_weights()
+    
+    def load_MLP_pretrained_weights(self):
+        if self.args['dataset'] != 'XING':
+            pretrained_model_path = f"{self.model_config['checkpoint_path']}/{self.args['model']}/mlp/{self.args['dataset']}_MLP_{self.rec_model.backbone_name}.pt"
+            try:
+                self.rec_model.get_pred_MLP(pretrained_model_path)
+                self.log(f"Loaded pretrained MLP from {pretrained_model_path}", mode='train')
+            except FileNotFoundError:
+                self.log(f"Warning: Pretrained MLP not found at {pretrained_model_path}, using random initialization", mode='train')
+    
+    def get_pretrained_users_and_items_embedding(self):    
+        # get all users embedding and items embedding to fully rank
+        # FIX: Pass ALL items' content, warm_item_list AND cold_item_list
+        item_content = self.train_loader.dataset.get_items_feature_tensor(self.cold_item_list).to(self.device)
+        all_items_emb = self.rec_model.get_item_emb(item_content, self.cold_item_list)
+        return self.all_users_emb, all_items_emb
+    
+    def get_pretrained_users_and_cold_items_embedding(self):    
+        # get all users embedding and items embedding to fully rank
+        _, all_items_emb = self.get_pretrained_users_and_items_embedding()
+        return self.all_users_emb, all_items_emb[self.cold_item_list]
+    
+    def get_pretrained_users_and_warm_items_embedding(self):
+        """
+        return: all_users_emb, all_warm_items_emb
+        """
+        _, all_items_emb = self.get_pretrained_users_and_items_embedding()
+        return self.all_users_emb, all_items_emb[self.warm_item_list]
+    
+    def optimizer_zero_grad(self):
+        pass
+    
+    def loss_backward(self, batch):
+        rec_loss = self.train_epoch(batch=batch)
+        if isinstance(rec_loss, dict):
+            for k in rec_loss:
+                if k not in self.epoch_loss:
+                    self.epoch_loss[k] = 0
+                self.epoch_loss[k] += rec_loss[k].cpu().item()
+        else:
+            raise ValueError("The loss should be a dict with 'actor_loss' and 'critic_loss' keys.")
+        
+    def optimizer_step(self):
+        pass
+
+    def loss(self, items, user_lists, item_contents):
+        termination_critic_loss = self.rec_model.update_buffer(items, user_lists, item_contents)
+        self.critic_optimizer.zero_grad()
+        termination_critic_loss.backward()
+        self.critic_optimizer.step()
+        self.rec_model.hard_update()
+
+        actor_loss, critic_loss = self.rec_model.optimize(self.actor_optimizer, self.critic_optimizer)
+
+        self.rec_model.buffer_clear()
+
+        return {
+            'loss': actor_loss + critic_loss + termination_critic_loss,
+            'actor_loss': actor_loss,
+            'critic_loss': critic_loss,
+            'termination_critic_loss': termination_critic_loss
+        }

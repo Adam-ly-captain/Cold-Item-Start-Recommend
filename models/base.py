@@ -202,16 +202,19 @@ class BaseModel(nn.Module):
         for file in os.listdir(checkpoint_path):
             if file.startswith(f"{model_name}_{self.dataset_name}_") and file.endswith("_checkpoint.pt"):
                 epoch = int(file.split("_")[-4])
-                file_dict[epoch] = file
+                if epoch not in file_dict:
+                    file_dict[epoch] = []
+                file_dict[epoch].append(file)
                 
         if len(file_dict) > keep_last:
             # need to remove old checkpoints
             sorted_epochs = sorted(file_dict.keys())
             epochs_to_remove = sorted_epochs[:-keep_last]
             for epoch in epochs_to_remove:
-                file_to_remove = os.path.join(checkpoint_path, file_dict[epoch])
-                if os.path.exists(file_to_remove):
-                    os.remove(file_to_remove)
+                for file in file_dict[epoch]:
+                    file_to_remove = os.path.join(checkpoint_path, file)
+                    if os.path.exists(file_to_remove):
+                        os.remove(file_to_remove)
 
     def load_state_dict(self, state_dict, strict = True, assign = False):
         return super().load_state_dict(state_dict, strict, assign)

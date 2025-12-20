@@ -122,10 +122,10 @@ CiteULike:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: bprmf_CiteULike_user_embedding.pt  # pre-trained user embeddings
-    item_embedding_file: bprmf_CiteULike_item_embedding.pt  # pre-trained item embeddings
+    user_embedding_file: bprmf_CiteULike_user_embedding_124_2025-12-20_11-18-31_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: bprmf_CiteULike_item_embedding_124_2025-12-20_11-18-31_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim
+        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim, can not be normalized
         - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # frequency feature, used in CVAR
     
     ## gorec
@@ -246,8 +246,8 @@ XING:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: bprmf_XING_user_embedding_1000_2025-12-15_13-05-57_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: bprmf_XING_item_embedding_1000_2025-12-15_13-05-57_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 2783 dim
         - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR

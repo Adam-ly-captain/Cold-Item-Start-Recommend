@@ -594,9 +594,9 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
         preprocessed_data_path = self.dataset_config.get("preprocessed_data_path", "./data/baby")
         cold_item_idx_path = self.dataset_config.get("cold_item_ids_file", "cold_item_idx.npy")
         dataset_data_files = [self.dataset_config.get("train_data_file", "train.txt"),
-                             self.dataset_config.get("test_data_file", "test.txt")]
+                             self.dataset_config.get("cold_test_data_file", "test.txt")]
         if self.enable_valid:
-            dataset_data_files.insert(1, self.dataset_config.get("valid_data_file", "val.txt"))
+            dataset_data_files.insert(1, self.dataset_config.get("cold_valid_data_file", "val.txt"))
         
         self.cold_item_list = np.load(f"{preprocessed_data_path}/{cold_item_idx_path}")
         self.warm_item_list = np.setdiff1d(np.array(self.get_all_items()), self.cold_item_list)

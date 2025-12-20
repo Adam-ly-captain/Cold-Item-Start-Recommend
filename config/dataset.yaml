@@ -87,6 +87,8 @@ CiteULike:
     both_loader_class_name: CiteULikeEndToEndDataLoader
     cf_dataset_class_name: CiteULikeCFDataset
     cf_loader_class_name: CiteULikeCFDataLoader
+    rl_dataset_class_name: CiteULikeRLEndToEndDataset
+    rl_loader_class_name: CiteULikeRLEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -96,6 +98,8 @@ CiteULike:
     root_data_path: ./data
     raw_data_path: ./data/CiteULike
     preprocessed_data_path: ./data/CiteULike
+    user_col: user
+    item_col: item
     train_data_file: warm_emb.txt
     valid_data_file: warm_val.txt
     test_data_file: warm_test.txt
@@ -118,10 +122,10 @@ CiteULike:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: bprmf_CiteULike_user_embedding.pt  # pre-trained user embeddings
+    item_embedding_file: bprmf_CiteULike_item_embedding.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 300 dim
+        - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim
         - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # frequency feature, used in CVAR
     
     ## gorec
@@ -135,16 +139,18 @@ CiteULike:
 
 MovieLens-20M:
     dataset_name: MovieLens-20M
-    cf_graph_dataset_class_name: MovieLens-20MGraphDataset
-    cf_graph_loader_class_name: MovieLens-20MGraphDataLoader
-    cold_item_start_dataset_class_name: MovieLens-20MBackboneDataset  # MovieLens-20MBackboneDataset (for cvae variant)
-    cold_item_start_loader_class_name: MovieLens-20MBackboneDataLoader  # MovieLens-20MBackboneDataLoader (for cvae variant)
-    cold_item_start_bpr_dataset_class_name: MovieLens-20MBackboneBPRDataset  # used in GAR
-    cold_item_start_bpr_loader_class_name: MovieLens-20MBackboneBPRDataLoader  # used in GAR
-    both_dataset_class_name: MovieLens-20MEndToEndDataset
-    both_loader_class_name: MovieLens-20MEndToEndDataLoader
-    cf_dataset_class_name: MovieLens-20MCFDataset
-    cf_loader_class_name: MovieLens-20MCFDataLoader
+    cf_graph_dataset_class_name: Movielens20MGraphDataset
+    cf_graph_loader_class_name: Movielens20MGraphDataLoader
+    cold_item_start_dataset_class_name: Movielens20MBackboneDataset  # Movielens20MBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: Movielens20MBackboneDataLoader  # Movielens20MBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: Movielens20MBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: Movielens20MBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: Movielens20MEndToEndDataset
+    both_loader_class_name: Movielens20MEndToEndDataLoader
+    cf_dataset_class_name: Movielens20MCFDataset
+    cf_loader_class_name: Movielens20MCFDataLoader
+    rl_dataset_class_name: Movielens20MRLEndToEndDataset
+    rl_loader_class_name: Movielens20MRLEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -154,6 +160,8 @@ MovieLens-20M:
     root_data_path: ./data
     raw_data_path: ./data/movielens-20m
     preprocessed_data_path: ./data/movielens-20m
+    user_col: userId
+    item_col: movieId
     train_data_file: warm_emb.txt
     valid_data_file: warm_val.txt
     test_data_file: warm_test.txt
@@ -203,6 +211,8 @@ XING:
     both_loader_class_name: XINGEndToEndDataLoader
     cf_dataset_class_name: XINGCFDataset
     cf_loader_class_name: XINGCFDataLoader
+    rl_dataset_class_name: XINGRLEndToEndDataset
+    rl_loader_class_name: XINGRLEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -212,6 +222,8 @@ XING:
     root_data_path: ./data
     raw_data_path: ./data/XING
     preprocessed_data_path: ./data/XING
+    user_col: user
+    item_col: item
     train_data_file: warm_emb.txt
     valid_data_file: warm_val.txt
     test_data_file: warm_test.txt
@@ -251,16 +263,18 @@ XING:
 
 VG:
     dataset_name: Amazon-VG-2018
-    cf_graph_dataset_class_name: VGGraphDataset
-    cf_graph_loader_class_name: VGGraphDataLoader
-    cold_item_start_dataset_class_name: VGBackboneDataset  # VGBackboneDataset (for cvae variant)
-    cold_item_start_loader_class_name: VGBackboneDataLoader  # VGBackboneDataLoader (for cvae variant)
-    cold_item_start_bpr_dataset_class_name: VGBackboneBPRDataset  # used in GAR
-    cold_item_start_bpr_loader_class_name: VGBackboneBPRDataLoader  # used in GAR
-    both_dataset_class_name: VGEndToEndDataset
-    both_loader_class_name: VGEndToEndDataLoader
-    cf_dataset_class_name: VGCFDataset
-    cf_loader_class_name: VGCFDataLoader
+    cf_graph_dataset_class_name: VideoGamesGraphDataset
+    cf_graph_loader_class_name: VideoGamesGraphDataLoader
+    cold_item_start_dataset_class_name: VideoGamesBackboneDataset  # VideoGamesBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: VideoGamesBackboneDataLoader  # VideoGamesBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: VideoGamesBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: VideoGamesBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: VideoGamesEndToEndDataset
+    both_loader_class_name: VideoGamesEndToEndDataLoader
+    cf_dataset_class_name: VideoGamesCFDataset
+    cf_loader_class_name: VideoGamesCFDataLoader
+    rl_dataset_class_name: VideoGamesRLEndToEndDataset
+    rl_loader_class_name: VideoGamesRLEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -270,6 +284,8 @@ VG:
     root_data_path: ./data
     raw_data_path: ./data/VG
     preprocessed_data_path: ./data/VG
+    user_col: reviewerID
+    item_col: asin
     train_data_file: warm_emb.txt
     valid_data_file: warm_val.txt
     test_data_file: warm_test.txt
@@ -283,7 +299,7 @@ VG:
     warm_item_ids_file: warm_item_ids.npy
     cold_item_ids_file: cold_item_ids.npy
     all_num_users: 52965
-    all_num_items: 35321
+    all_num_items: 35320
     top_k: [10, 20, 50]
     sample_strategy: original  # full, probabilistic or original
     valid_dataset: True

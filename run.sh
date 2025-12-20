@@ -60,3 +60,7 @@ python main.py --model gar --dataset baby --task cold_item_start_bpr --mode trai
 python main.py --model aldi --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model aldi --dataset XING --task cold_item_start --mode train --tensorboard
 python main.py --model aldi --dataset CiteULike --task cold_item_start --mode train --tensorboard
+
+
+# --------------------------- run USIM -----------------------------------
+python main.py --model usim --dataset CiteULike --task rl --mode train

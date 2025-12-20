@@ -191,8 +191,8 @@ dropoutnet:
     weight_init_std: 0.01
     learning_rate: 0.0001
     # weight_decay: 1e-6
-    early_stopping_patience: 20  # set to 0 to disable early stopping
-    eval_interval: 2
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: cvae.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
@@ -358,6 +358,7 @@ usim:
     factor_num: 200
     content_dim: 300
     mlp_hidden_dim: 100
+    mlp_checkpoint_path: ./results/checkpoints/usim-mlp/model/usim-mlp_bprmf_CiteULike_1_2025-12-20_11-24-15_checkpoint.pt
     
     ## common config
     model_class_name: USIM
@@ -375,7 +376,32 @@ usim:
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: USIM.pt
-    warm_backbone: True     # REQUIRED: ALDI needs CF backbone
+    warm_backbone: True
+    seed: 2024
+    device: cuda
+
+
+usim-mlp:
+    ## special config - USIM hyperparameters
+    dropout_rate: 0.001
+    content_dim: 300
+    mlp_hidden_dim: 100
+    
+    ## common config
+    model_class_name: USIMMLP
+    trainer_class_name: USIMMLPTrainer
+    optimizer: adam
+    backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
+    num_epochs: 1000
+    batch_size: 1024         # smaller batch size for knowledge distillation
+    # weight_init: xavier_normal
+    learning_rate: 0.001
+    weight_decay: 1e-4      # L2 regularization
+    early_stopping_patience: 10
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: USIM.pt
+    warm_backbone: True
     seed: 2024
     device: cuda
 

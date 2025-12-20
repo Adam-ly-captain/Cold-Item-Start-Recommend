@@ -9,4 +9,4 @@ from .droupoutnet import DropoutNetTrainer
 from .clcrec import CLCRecTrainer
 from .gar import GARTrainer, GARv2Trainer
 from .aldi import ALDITrainer
-from .usim import USIMTrainer
+from .usim import USIMTrainer, USIMMLPTrainer

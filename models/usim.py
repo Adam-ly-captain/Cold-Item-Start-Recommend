@@ -746,3 +746,40 @@ class USIM(ColdItemStartModel):
         avg_length = length / len(content)
 
         return embedding_list,action_list
+
+
+class USIMMLP(ColdItemStartModel):
+    def __init__(self, 
+                 model_name="usim-mlp",
+                 dataset_config=None,
+                 model_config=None, 
+                 **kwargs):
+        super(USIMMLP, self).__init__(model_name, dataset_config, model_config, **kwargs)
+
+        self.content_dim = self.model_config.get("content_dim", 300)
+        self.mlp_hidden_dim = self.model_config.get("mlp_hidden_dim", 100)
+        self.item_embedding_dim = self.model_config.get("backbone_emb_dim")
+        self.dropout_rate = self.model_config.get("dropout_rate", 0.001)
+        self.fc1 = torch.nn.Linear(self.content_dim, self.mlp_hidden_dim)
+        self.fc2 = torch.nn.Linear(self.mlp_hidden_dim, self.item_embedding_dim)
+        self.dropout = torch.nn.Dropout(p=self.dropout_rate)
+
+    def forward(self, content):
+        score = F.relu(self.fc1(content))
+        return self.fc2(score)
+
+    def loss_forward(self, content):
+        score = F.relu(self.dropout(self.fc1(content)))
+        return self.fc2(score)
+
+    def loss(self, item_embedding, content):
+        content_emb = self.loss_forward(content)
+        #loss = - torch.cosine_similarity(content_emb, item_embedding)
+        loss = torch.norm((item_embedding - content_emb), p=2, dim=1, keepdim=True)
+        return loss.mean()
+
+    def get_item_emb(self, cold_item_content):
+        # out_emb = copy.deepcopy(item_emb)
+        # out_emb[cold_item_ids] = self.forward(item_content[cold_item_ids])
+        # return out_emb
+        return self.forward(cold_item_content)

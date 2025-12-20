@@ -1,4 +1,4 @@
-from .base import RLActorCriticWarmColdEndToEndBackboneTrainer
+from .base import RLActorCriticWarmColdEndToEndBackboneTrainer, ColdItemStartBackboneTrainer
 
 
 class USIMTrainer(RLActorCriticWarmColdEndToEndBackboneTrainer):
@@ -12,13 +12,10 @@ class USIMTrainer(RLActorCriticWarmColdEndToEndBackboneTrainer):
     
     def load_MLP_pretrained_weights(self):
         if self.args['dataset'] != 'XING':
-            pretrained_model_path = f"{self.model_config['checkpoint_path']}/{self.args['model']}/mlp/{self.args['dataset']}_MLP_{self.rec_model.backbone_name}.pt"
-            try:
-                self.rec_model.get_pred_MLP(pretrained_model_path)
-                self.log(f"Loaded pretrained MLP from {pretrained_model_path}", mode='train')
-            except FileNotFoundError:
-                self.log(f"Warning: Pretrained MLP not found at {pretrained_model_path}, using random initialization", mode='train')
-    
+            pretrained_model_path = self.model_config.get('mlp_checkpoint_path')
+            self.rec_model.get_pred_MLP(pretrained_model_path)
+            self.log(f"Loaded pretrained MLP from {pretrained_model_path}", mode='train')
+            
     def get_pretrained_users_and_items_embedding(self):    
         # get all users embedding and items embedding to fully rank
         # FIX: Pass ALL items' content, warm_item_list AND cold_item_list
@@ -71,3 +68,19 @@ class USIMTrainer(RLActorCriticWarmColdEndToEndBackboneTrainer):
             'critic_loss': critic_loss,
             'termination_critic_loss': termination_critic_loss
         }
+
+
+class USIMMLPTrainer(ColdItemStartBackboneTrainer):
+    def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(USIMMLPTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        
+    def get_pretrained_users_and_cold_items_embedding(self, cold_items_side_info):    
+        # get all cold items embedding
+        # cold_items_emb = self.all_items_emb[self.cold_item_list]
+        rec_cold_items_emb = self.cold_rec_model.get_item_emb(cold_items_side_info)
+    
+        return self.all_users_emb, rec_cold_items_emb
+
+    def loss(self, warm_emb, side_info):
+        loss = self.cold_rec_model.loss(warm_emb, side_info)
+        return loss

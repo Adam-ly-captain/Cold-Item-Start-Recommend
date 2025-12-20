@@ -18,7 +18,9 @@ from .xing import (
     XINGEndToEndDataset, 
     XINGEndToEndDataLoader,
     XINGCFDataset,
-    XINGCFDataLoader
+    XINGCFDataLoader,
+    XINGRLEndToEndDataset,
+    XINGRLEndToEndDataLoader
 )
 from .citeulike import (
     CiteULikeGraphDataset,
@@ -30,6 +32,36 @@ from .citeulike import (
     CiteULikeEndToEndDataset, 
     CiteULikeEndToEndDataLoader,
     CiteULikeCFDataset,
-    CiteULikeCFDataLoader
+    CiteULikeCFDataLoader,
+    CiteULikeRLEndToEndDataset,
+    CiteULikeRLEndToEndDataLoader
+)
+from .movielens import (
+    Movielens20MGraphDataset,
+    Movielens20MGraphDataLoader,
+    Movielens20MBackboneDataset, 
+    Movielens20MBackboneDataLoader, 
+    Movielens20MBackboneBPRDataset, 
+    Movielens20MBackboneBPRDataLoader, 
+    Movielens20MEndToEndDataset, 
+    Movielens20MEndToEndDataLoader,
+    Movielens20MCFDataset,
+    Movielens20MCFDataLoader,
+    Movielens20MRLEndToEndDataset,
+    Movielens20MRLEndToEndDataLoader,
+)
+from .vg import (
+    VideoGamesGraphDataset,
+    VideoGamesGraphDataLoader,
+    VideoGamesBackboneDataset, 
+    VideoGamesBackboneDataLoader, 
+    VideoGamesBackboneBPRDataset, 
+    VideoGamesBackboneBPRDataLoader, 
+    VideoGamesEndToEndDataset, 
+    VideoGamesEndToEndDataLoader,
+    VideoGamesCFDataset,
+    VideoGamesCFDataLoader,
+    VideoGamesRLEndToEndDataset,
+    VideoGamesRLEndToEndDataLoader
 )
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

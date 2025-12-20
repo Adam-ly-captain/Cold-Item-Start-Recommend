@@ -1,4 +1,4 @@
-from .base import BackboneDataset, WarmColdEndToEndDataset, BackBoneBPRDataset, GraphDataset, ColdStartItemCollator, BPRDataLoader, ColdItemStartDataLoader, MultiModalDataset
+from .base import BackboneDataset, WarmColdEndToEndDataset, BackBoneBPRDataset, GraphDataset, RLBackBoneWarmColdEndToEndDataset, BPRDataLoader, ColdItemStartDataLoader, MultiModalDataset, RLDataLoader, EndToEndDataLoader
 
 
 class XINGBackboneDataset(BackboneDataset):
@@ -32,7 +32,7 @@ class XINGEndToEndDataset(WarmColdEndToEndDataset):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
 
-class XINGEndToEndDataLoader(BPRDataLoader):
+class XINGEndToEndDataLoader(EndToEndDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
         super().__init__(dataset=dataset, batch_size=batch_size,
@@ -64,4 +64,17 @@ class XINGCFDataLoader(BPRDataLoader):
 class XINGCFDataset(MultiModalDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
-        
+
+
+class XINGRLEndToEndDataset(RLBackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)    
+
+
+class XINGRLEndToEndDataLoader(RLDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+

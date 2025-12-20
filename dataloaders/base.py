@@ -81,6 +81,38 @@ class ColdStartItemCollator(BaseCollator):
             return user_ids, all_test_pos
         else:
             return default_collate(batch)
+        
+        
+class RLCollator(BaseCollator):
+    def __init__(self, dataset_type='train'):
+        super().__init__()
+        
+        self.dataset_type = dataset_type
+
+    def __call__(self, batch):
+        if self.dataset_type == 'test' or self.dataset_type == 'valid':
+            user_ids = []
+            all_pos = []
+            all_neg = []  # also can be `test_pos`
+            
+            for user_id, pos_list, neg_list in batch:
+                user_ids.append(user_id)
+                all_pos.append(pos_list)
+                all_neg.append(neg_list)
+            
+            return user_ids, all_pos, all_neg
+        else:
+            # train stage
+            items = []
+            user_lists = []
+            item_contents = torch.tensor([])
+            
+            for item_id, user_list, item_content in batch:
+                items.append(item_id)
+                user_lists.append(user_list)
+                item_contents = torch.cat((item_contents, item_content.clone().detach().unsqueeze(0)), dim=0)
+            
+            return items, user_lists, item_contents
 
 
 class BaseDataLoader(DataLoader):
@@ -125,6 +157,22 @@ class ColdItemStartDataLoader(BaseDataLoader):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn or ColdStartItemCollator(dataset.get_dataset_type()), **kwargs)
+
+
+class EndToEndDataLoader(BaseDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+
+
+class RLDataLoader(BaseDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn or RLCollator(dataset.get_dataset_type()), **kwargs)
 
 
 class TabularDataset(BaseDataset):
@@ -684,6 +732,94 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
 class BackBoneBPRDataset(BackboneDataset, ColdItemStartBPRDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        
+class RLBackBoneWarmColdEndToEndDataset(WarmColdEndToEndDataset, BackboneDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        self.load_interaction()
+        
+    def load_interaction(self):
+        train_data_file = self.dataset_config.get("train_data_file", "train.txt")
+        train_data_csv_file = train_data_file.replace(".txt", ".csv")
+        preprocessed_data_path = self.dataset_config.get("preprocessed_data_path")
+        self.user_col = self.dataset_config.get("user_col", "user")
+        self.item_col = self.dataset_config.get("item_col", "item")
+        self.train_user_pos_df = pd.read_csv(f"{preprocessed_data_path}/{train_data_csv_file}")
+        self.train_item_user_dict = self.train_user_pos_df.groupby(self.item_col)[self.user_col].agg(list).to_dict()
+        self.train_item_content = self.get_items_feature_tensor(self.train_item_list)
+        self.interaction = {
+            "item": list(self.train_item_user_dict.keys()), 
+            "user": list(self.train_item_user_dict.values()), 
+            "item_content": self.train_item_content
+        }
+
+    def __getitem__(self, index):
+        # result tuple: (item_id, user_list, item_content)
+        if self.dataset_type == 'train':
+            assert len(self.interaction["item"]) == len(self.interaction["user"]) == len(self.interaction["item_content"]), "The number of items, users and item contents is ambiguous"
+            assert len(self.train_item_list) == len(self.interaction["item"]), "The number of training items is ambiguous"
+            return (self.interaction["item"][index], 
+                    self.interaction["user"][index], 
+                    self.interaction["item_content"][index])
+        elif self.dataset_type == "valid":
+            if self.eval_range == "cold":
+                assert len(self.cold_valid_user_pos) == self.cold_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_valid_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_valid_user_pos) == self.warm_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_valid_user_pos[user_id])
+            else:
+                assert len(self.overall_valid_user_pos) == self.overall_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_valid_user_pos[user_id])
+        else:
+            # test stage
+            if self.eval_range == "cold":
+                assert len(self.cold_test_user_pos) == self.cold_test_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_test_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_test_user_pos) == self.warm_test_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_test_user_pos[user_id])
+            else:
+                assert len(self.overall_test_user_pos) == self.overall_test_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_test_user_pos[user_id])
+    
+    def __len__(self):
+        if self.dataset_type == "train":
+            return len(self.train_item_list)
+        elif self.dataset_type == "valid":
+            if self.eval_range == "cold":
+                return self.cold_valid_num_users
+            elif self.eval_range == "warm":
+                return self.warm_valid_num_users
+            else:
+                return self.overall_valid_num_users
+        else:
+            if self.eval_range == "cold":
+                return self.cold_test_num_users
+            elif self.eval_range == "warm":
+                return self.warm_test_num_users
+            else:
+                return self.overall_test_num_users
 
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py

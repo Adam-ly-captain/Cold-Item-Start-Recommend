@@ -4,7 +4,6 @@ from utils.optimizer import get_optimizer
 from utils.metrics import RecMetrics
 
 import os
-import copy
 import tqdm
 import torch
 import numpy as np

@@ -313,6 +313,26 @@ class RankingRecommendTrainer(RecommendTrainer):
             ground_truth_list: List of ground truth items for each user
         """
         raise NotImplementedError
+    
+    def optimizer_zero_grad(self):
+        self.optimizer.zero_grad()
+    
+    def loss_backward(self, batch):
+        rec_loss = self.train_epoch(batch=batch)
+        if isinstance(rec_loss, dict):
+            for k in rec_loss:
+                if k not in self.epoch_loss:
+                    self.epoch_loss[k] = 0
+                self.epoch_loss[k] += rec_loss[k].cpu().item()
+            rec_loss = rec_loss["loss"]
+        else:
+            if 'loss' not in self.epoch_loss:
+                self.epoch_loss['loss'] = 0
+            self.epoch_loss['loss'] += rec_loss.cpu().item()
+        rec_loss.backward()
+        
+    def optimizer_step(self):
+        self.optimizer.step()
 
     def fit(self):
         if not self.is_init:
@@ -328,38 +348,27 @@ class RankingRecommendTrainer(RecommendTrainer):
         
         self.log(f"Starting training ...", mode='train')
         for epoch in range(self.rec_model.current_epoch, self.num_epochs):
-            epoch_loss = {}
+            self.epoch_loss = {}
             self.rec_model.train()
             if "cf" in self.task or "both" in self.task or "bpr" in self.task:
                 self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
-                self.optimizer.zero_grad()
-                rec_loss = self.train_epoch(batch=batch)
-                if isinstance(rec_loss, dict):
-                    for k in rec_loss:
-                        if k not in epoch_loss:
-                            epoch_loss[k] = 0
-                        epoch_loss[k] += rec_loss[k].cpu().item()
-                    rec_loss = rec_loss["loss"]
-                else:
-                    if 'loss' not in epoch_loss:
-                        epoch_loss['loss'] = 0
-                    epoch_loss['loss'] += rec_loss.cpu().item()
-                rec_loss.backward()
+                self.optimizer_zero_grad()
+                self.loss_backward(batch)
                 # gradient clipping
                 if self.max_grad_norm:
                     torch.nn.utils.clip_grad_norm_(self.rec_model.parameters(), max_norm=self.max_grad_norm)
-                self.optimizer.step()
+                self.optimizer_step()
             
             loss_str = ""
-            for key in epoch_loss:
-                epoch_loss[key] /= len(self.train_loader)
-                loss_str += f"{key}: {epoch_loss[key]:.4f}  "
+            for key in self.epoch_loss:
+                self.epoch_loss[key] /= len(self.train_loader)
+                loss_str += f"{key}: {self.epoch_loss[key]:.4f}  "
             self.log(f"Epoch {epoch + 1}/{self.num_epochs} - {loss_str}", mode='train')
             if self.args['tensorboard']:
-                for key in epoch_loss:
-                    self.writer.add_scalar(f'train/{key}', epoch_loss[key], epoch + 1)
-            total_loss += epoch_loss['loss']
+                for key in self.epoch_loss:
+                    self.writer.add_scalar(f'train/{key}', self.epoch_loss[key], epoch + 1)
+            total_loss += self.epoch_loss['loss']
             
             self.rec_model.current_epoch = epoch + 1
             self.overall_gradient_norm(log=True)
@@ -764,4 +773,85 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                     now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
                     f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
 
+
+class RLActorCriticWarmColdEndToEndTrainer(WarmColdEndToEndTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(RLActorCriticWarmColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+
+        self.actor_learning_rate = float(self.model_config.get("actor_learning_rate", self.learning_rate))
+        self.critic_learning_rate = float(self.model_config.get("critic_learning_rate", self.learning_rate))
+        self.actor_weight_decay = float(self.model_config.get("actor_weight_decay", self.weight_decay))
+        self.critic_weight_decay = float(self.model_config.get("critic_weight_decay", self.weight_decay))
+        self.actor_beta1 = float(self.model_config.get("beta1", self.beta1))
+        self.critic_beta1 = float(self.model_config.get("beta1", self.beta1))
+        self.actor_beta2 = float(self.model_config.get("beta2", self.beta2))
+        self.critic_beta2 = float(self.model_config.get("beta2", self.beta2))
+
+    def init_model(self):
+        if self.args['pretrained']:
+            checkpoint_dic_path = f"{self.model_config.get('checkpoint_path', './results/checkpoints')}/{self.args['model']}"
+            pretrained_model = self.model_config.get("pretrained_model")
+            self.rec_model.load(f"{checkpoint_dic_path}/model/{pretrained_model}")
+            all_parameters = self.rec_model.count_parameters()
+            self.log(f"load successfully and parameters count: {all_parameters}")
+        else:
+            init_method = self.model_config.get("weight_init", "")
+            mean = self.model_config.get("weight_init_mean", 0)
+            std = self.model_config.get("weight_init_std", 0.1)
+            if init_method:
+                self.rec_model._init_weight(method=init_method, mean=mean, std=std)
+                self.log(f"init weight of model params using `{init_method}` method")
+        
+        # get optimizer
+        if isinstance(self.model_config.get("optimizer"), list):
+            optimizer_str_list = self.model_config.get("optimizer", ['adam'] * 2)
+
+            self.actor_optimizer = get_optimizer(optimizer_str_list[0], self.rec_model.actor.parameters(), self.actor_learning_rate, weight_decay=self.actor_weight_decay, betas=(self.actor_beta1, self.actor_beta2))
+            self.critic_optimizer = get_optimizer(optimizer_str_list[1], self.rec_model.critic.parameters(), self.critic_learning_rate, weight_decay=self.critic_weight_decay, betas=(self.critic_beta1, self.critic_beta2))
+        else:
+            self.actor_optimizer = get_optimizer(self.model_config.get("optimizer", 'adam'), self.rec_model.actor.parameters(), self.actor_learning_rate, weight_decay=self.actor_weight_decay, betas=(self.actor_beta1, self.actor_beta2))
+            self.critic_optimizer = get_optimizer(self.model_config.get("optimizer", 'adam'), self.rec_model.critic.parameters(), self.critic_learning_rate, weight_decay=self.critic_weight_decay, betas=(self.critic_beta1, self.critic_beta2))
+        self.rec_model.to(self.device)
+        self.is_init = True
+        
+    def train_epoch(self, batch):
+        items, user_lists, item_contents = batch
+        items = torch.tensor(items).to(self.device)
+        user_lists = [torch.tensor(user_list).to(self.device) for user_list in user_lists]
+        item_contents = item_contents.to(self.device)
+        rec_loss = self.loss(items, user_lists, item_contents)
+        return rec_loss
+        
+    def optimizer_zero_grad(self):
+        self.actor_optimizer.zero_grad()
+        self.critic_optimizer.zero_grad()
     
+    def loss_backward(self, batch):
+        rec_loss = self.train_epoch(batch=batch)
+        if isinstance(rec_loss, dict):
+            for k in rec_loss:
+                if k not in self.epoch_loss:
+                    self.epoch_loss[k] = 0
+                self.epoch_loss[k] += rec_loss[k].cpu().item()
+            actor_loss = rec_loss["actor_loss"]
+            critic_loss = rec_loss["critic_loss"]
+        else:
+            raise ValueError("The loss should be a dict with 'actor_loss' and 'critic_loss' keys.")
+
+        actor_loss.backward()
+        critic_loss.backward()
+        
+    def optimizer_step(self):
+        self.actor_optimizer.step()
+        self.critic_optimizer.step()
+
+
+class RLActorCriticWarmColdEndToEndBackboneTrainer(RLActorCriticWarmColdEndToEndTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(RLActorCriticWarmColdEndToEndBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+
+        self.get_backbone_pretrained_users_and_items_embedding()
+    
+    def get_backbone_pretrained_users_and_items_embedding(self):
+        self.all_users_emb = self.train_loader.dataset.all_user_embedding
+        self.all_items_emb = self.train_loader.dataset.all_item_embedding

@@ -92,7 +92,6 @@ def check_rec_dataset(train_path, valid_path, test_path, task='cf'):
     all_user_set = set(train_user_set.union(valid_user_set).union(test_user_set))
     assert min(all_user_set) == 0, "User ids should start from 0"
     num_users = len(all_user_set)
-    print(max(all_user_set))
     for user_id in all_user_set:
         assert user_id >= 0 and user_id < num_users, f"User id {user_id} is out of range [0, {num_users})"
     
@@ -379,10 +378,21 @@ def split_dataset_to_warm_and_cold_task(
     df_warm = df.loc[warm_idx]
     df_cold = df.loc[cold_idx]
 
-    # some users are only in df_cold, not in df_warm, need to be removed from cold to warm
-    cold_only_users = set(df_cold[user_col]) - set(df_warm[user_col])
+    # some users are only in df_cold, not in df_warm, need to be moved from cold to warm
+    cold_only_users = set(df[user_col]) - set(df_warm[user_col])
     df_warm = pd.concat([df_warm, df_cold[df_cold[user_col].isin(cold_only_users)]])
     df_cold = df_cold[~df_cold[user_col].isin(cold_only_users)]
+    
+    # some items are not only in df_cold, not in df_warm
+    cold_only_items = set(df_cold[item_col]) & set(df_warm[item_col])
+    
+    # moved from warm to cold
+    # df_cold = pd.concat([df_cold, df_warm[df_warm[item_col].isin(cold_only_items)]])
+    # df_warm = df_warm[~df_warm[item_col].isin(cold_only_items)]
+    
+    # moved from cold to warm
+    df_warm = pd.concat([df_warm, df_cold[df_cold[item_col].isin(cold_only_items)]])
+    df_cold = df_cold[~df_cold[item_col].isin(cold_only_items)]
 
     # update idx
     warm_idx = np.array(df_warm.index)
@@ -623,7 +633,6 @@ def build_object_self_contrast(
         hist = train_ratings.groupby(user_col)[item_col].apply(list)
         unique_objects = train_ratings[user_col].unique()
     
-    patch_size = len(unique_objects) // max(1, patches)
     if patches > 1:
         # parallel processing
         def process_one_patch(
@@ -676,6 +685,10 @@ def build_object_self_contrast(
         # save results every patch_size objects to reduce memory usage
         n = len(unique_objects)
         processes = []
+        patch_size = len(unique_objects) // max(1, patches)
+        remain_size = len(unique_objects) % patches
+        if remain_size > 0:
+            patches += 1
         parallel_steps = patches // parallel_cores + 1
         step = 1
         for patch_id in range(patches):
@@ -809,7 +822,6 @@ def build_train_neg_samples_for_each_rating(
     # get all items in training set, exclude cold items
     all_train_items = set(train_ratings[item_col].unique().tolist())
     
-    patch_size = len(train_ratings) // max(1, patches)
     if patches > 1:
         def process_one_patch(
             patch_id,
@@ -846,6 +858,10 @@ def build_train_neg_samples_for_each_rating(
         # save results every patch_size ratings to reduce memory usage
         n = len(train_ratings)
         processes = []
+        patch_size = len(train_ratings) // max(1, patches)
+        remain_size = len(train_ratings) % patches
+        if remain_size > 0:
+            patches += 1
         parallel_steps = patches // parallel_cores + 1
         step = 1
         for patch_id in range(patches):
@@ -1032,18 +1048,18 @@ def build_cold_start_dataset_pipeline(
     parallel_patches=1,
     parallel_cores=4
 ):
-    # split dataset
-    print("Splitting dataset into warm and cold subsets...")
-    split_dataset_to_warm_and_cold_task(
-        datadir=datadir,
-        dataset=rating_csv,
-        cold_object=cold_object,
-        user_col=user_col,
-        item_col=item_col,
-        warm_ratio=warm_ratio,
-        warm_split=warm_split,
-        cold_split=cold_split
-    )
+    # # split dataset
+    # print("Splitting dataset into warm and cold subsets...")
+    # split_dataset_to_warm_and_cold_task(
+    #     datadir=datadir,
+    #     dataset=rating_csv,
+    #     cold_object=cold_object,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     warm_ratio=warm_ratio,
+    #     warm_split=warm_split,
+    #     cold_split=cold_split
+    # )
 
     # convert csv to line txt to adapt my training architecture
     print("Converting rating CSV files to line TXT files...")
@@ -1059,62 +1075,62 @@ def build_cold_start_dataset_pipeline(
     print("Building warm and cold object ids...")
     build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
     
-    # # rebuild user and item ids to make them continuous
-    # rebuild_user_item_ids(
+    # # # rebuild user and item ids to make them continuous
+    # # rebuild_user_item_ids(
+    # #     datadir=datadir,
+    # #     cold_object=cold_object,
+    # #     user_col=user_col,
+    # #     item_col=item_col
+    # # )
+    
+    # # build object self contrastive learning data
+    # train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    # build_object_self_contrast(
     #     datadir=datadir,
-    #     cold_object=cold_object,
+    #     target_object="item",
     #     user_col=user_col,
-    #     item_col=item_col
+    #     item_col=item_col,
+    #     train_ratings=train_ratings,
+    #     neg_ratio=neg_ratio,
+    #     patches=1  # not parallel for item self-contrastive
+    # )
+
+    # build_object_self_contrast(
+    #     datadir=datadir,
+    #     target_object="user",
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     train_ratings=train_ratings,
+    #     neg_ratio=neg_ratio,
+    #     patches=parallel_patches,
+    #     parallel_cores=parallel_cores
     # )
     
-    # build object self contrastive learning data
-    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
-    build_object_self_contrast(
-        datadir=datadir,
-        target_object="item",
-        user_col=user_col,
-        item_col=item_col,
-        train_ratings=train_ratings,
-        neg_ratio=neg_ratio,
-        patches=1  # not parallel for item self-contrastive
-    )
-
-    build_object_self_contrast(
-        datadir=datadir,
-        target_object="user",
-        user_col=user_col,
-        item_col=item_col,
-        train_ratings=train_ratings,
-        neg_ratio=neg_ratio,
-        patches=parallel_patches,
-        parallel_cores=parallel_cores
-    )
+    # build_ccfcrec_neg_users(
+    #     datadir=datadir,
+    #     user_col=user_col,
+    #     item_col=item_col,
+    #     train_rating=train_ratings
+    # )
     
-    build_ccfcrec_neg_users(
-        datadir=datadir,
-        user_col=user_col,
-        item_col=item_col,
-        train_rating=train_ratings
-    )
-    
-    if neg_sample_mode == 'per_rating':
-        build_train_neg_samples_for_each_rating(
-            datadir=datadir,
-            user_col=user_col,
-            item_col=item_col,
-            train_ratings=train_ratings,
-            neg_samples=neg_samples,
-            patches=parallel_patches,
-            parallel_cores=parallel_cores
-        )
-    else:
-        build_train_neg_samples_for_each_user(
-            datadir=datadir,
-            user_col=user_col,
-            item_col=item_col,
-            train_ratings=train_ratings,
-            neg_samples=neg_samples
-        )
+    # if neg_sample_mode == 'per_rating':
+    #     build_train_neg_samples_for_each_rating(
+    #         datadir=datadir,
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_samples=neg_samples,
+    #         patches=parallel_patches,
+    #         parallel_cores=parallel_cores
+    #     )
+    # else:
+    #     build_train_neg_samples_for_each_user(
+    #         datadir=datadir,
+    #         user_col=user_col,
+    #         item_col=item_col,
+    #         train_ratings=train_ratings,
+    #         neg_samples=neg_samples
+    #     )
     
     if cold_object == "item":
         dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')

@@ -344,3 +344,38 @@ aldi:
     warm_backbone: True     # REQUIRED: ALDI needs CF backbone
     seed: 2023
     device: cuda
+
+
+usim:
+    ## special config - USIM hyperparameters
+    transition_rate: 0.05
+    max_time: 7
+    k: 10
+    k2: 10
+    negative_k: 10
+    weight: 0.5
+    reward_cost: 0.2
+    factor_num: 200
+    content_dim: 300
+    mlp_hidden_dim: 100
+    
+    ## common config
+    model_class_name: USIM
+    trainer_class_name: USIMTrainer
+    optimizer: adam
+    backbone_emb_dim: 200    # embedding dimension from CF backbone (e.g., LightGCN)
+    num_epochs: 1000
+    batch_size: 1024         # smaller batch size for knowledge distillation
+    # weight_init: xavier_normal
+    actor_learning_rate: 0.0005
+    actor_weight_decay: 1e-6      # L2 regularization
+    critic_learning_rate: 0.001
+    critic_weight_decay: 1e-6      # L2 regularization
+    early_stopping_patience: 10
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: USIM.pt
+    warm_backbone: True     # REQUIRED: ALDI needs CF backbone
+    seed: 2024
+    device: cuda
+

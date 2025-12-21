@@ -319,7 +319,8 @@ def build_feature_map(dataset_config, dtype='float32'):
                 "feature": _feature,
                 "type": feature['type'],
                 "samples": item_feature.shape[0],
-                "dim": item_feature.shape[1] if feature['type'] != 'categorical' else feature.get("dim", item_feature.max() + 1),  # `+ 1` means padding idx
+                "dim": item_feature.shape[1],
+                "num_attrs": feature.get("num_attrs", None),
                 "emb_dim": feature.get("emb_dim", 64),
                 "padding_idx": feature.get("padding_idx", -1)
             }

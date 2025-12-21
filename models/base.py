@@ -305,7 +305,7 @@ class MultiModalModel(BaseModel):
         for feat_name, feat_info in self.feature_map.items():
             if feat_info["type"] == "categorical":
                 attr_emb = nn.Embedding(
-                    num_embeddings=feat_info["dim"], 
+                    num_embeddings=feat_info["num_attrs"], 
                     embedding_dim=feat_info["emb_dim"], 
                     padding_idx=feat_info["padding_idx"]
                 )

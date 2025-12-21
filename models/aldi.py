@@ -1,4 +1,5 @@
 from .base import ColdItemStartModel
+from utils.criterion import bpr_criterion, l2_reg_norm
 
 import torch
 import torch.nn as nn
@@ -14,7 +15,7 @@ class DenseBatchFCTanh(nn.Module):
         self.fc = nn.Linear(in_features, out_features)
         self.do_norm = do_norm
         if do_norm:
-            self.bn = nn.BatchNorm1d(out_features, momentum=0.01, eps=0.001)
+            self.bn = nn.BatchNorm1d(out_features)
     
     def forward(self, x):
         out = self.fc(x)
@@ -44,14 +45,15 @@ class ALDI(ColdItemStartModel):
         self.transformed_layers = self.model_config.get('hidden_dims', [200, 64])
         
         # Loss weights
-        self.alpha = self.model_config.get('alpha', 1.0)  # supervised loss weight
-        self.beta = self.model_config.get('beta', 1.0)    # ranking distillation weight
-        self.gamma = self.model_config.get('gamma', 1.0)  # embedding distillation weight
+        self.alpha = float(self.model_config.get('alpha', 1.0))  # supervised loss weight
+        self.beta  = float(self.model_config.get('beta', 1.0))    # ranking distillation weight
+        self.gamma = float(self.model_config.get('gamma', 1.0))  # embedding distillation weight
+        self.reg   = float(self.model_config.get('reg', 1e-4))      # L2 regularization weight
         
         # Frequency weighting parameters (TWS - Tanh Weighted Sampling)
         self.tws = self.model_config.get('tws', False)
-        self.freq_coef_a = self.model_config.get('freq_coef_a', 1.0)
-        self.freq_coef_M = self.model_config.get('freq_coef_M', 1.0)
+        self.freq_coef_a = float(self.model_config.get('freq_coef_a', 1.0))
+        self.freq_coef_M = float(self.model_config.get('freq_coef_M', 4.0))
         
         self.build()
     
@@ -135,87 +137,158 @@ class ALDI(ColdItemStartModel):
     
     def forward(self, user_emb, item_content, true_item_emb, item_freq=None):
         """
-        Forward pass for training
+        ALDI forward (faithful PyTorch reproduction of SIGIR'23 TF version)
+
         Args:
-            user_emb: [batch_size, emb_dim] - teacher user embeddings from backbone
-            item_content: [2*batch_size, content_dim] - content features [pos, neg]
-            true_item_emb: [2*batch_size, emb_dim] - teacher item embeddings [pos, neg]
-            item_freq: [2*batch_size] - item frequency (optional)
+            user_emb:        [batch, emb_dim]        teacher user embedding
+            item_content:    [2*batch, content_dim]  pos + neg item features
+            true_item_emb:   [2*batch, emb_dim]      teacher item embedding
+            item_freq:       [2*batch]               item frequency (optional)
+
         Returns:
-            Dictionary with losses
+            dict of losses
         """
-        batch_size = user_emb.shape[0]
+        batch_size = user_emb.size(0)
+        device = user_emb.device
+
+        # ===============================
+        # 1. Student networks f_I, f_U
+        # ===============================
+        gen_item_emb = self.encode_item(item_content)      # [2B, D]
+        map_user_emb = self.map_user(user_emb)             # [B, D]
+
+        # split pos / neg
+        pos_gen_item_emb = gen_item_emb[:batch_size]       # [B, D]
+        neg_gen_item_emb = gen_item_emb[batch_size:]       # [B, D]
+
+        pos_true_item_emb = true_item_emb[:batch_size]     # [B, D]
+        neg_true_item_emb = true_item_emb[batch_size:]     # [B, D]
+
+        # # ===============================
+        # # 2. Frequency weight (TWS)
+        # # ===============================
+        # if self.tws and item_freq is not None:
+        #     # only POS item weight is used (same as TF)
+        #     item_weight = torch.tanh(self.freq_coef_a * item_freq)
+        #     item_weight = torch.clamp(item_weight, max=torch.tanh(
+        #         torch.tensor(self.freq_coef_M, device=device)
+        #     ))
+        #     pos_weight = item_weight[:batch_size]           # [B]
+        # else:
+        #     pos_weight = torch.ones(batch_size, device=device)
+
+        # # ===============================
+        # # 3. Supervised BPR loss
+        # # ===============================
+        # student_pos_logit = torch.sum(map_user_emb * pos_gen_item_emb, dim=1)
+        # student_neg_logit = torch.sum(map_user_emb * neg_gen_item_emb, dim=1)
+        # student_rank_dist = student_pos_logit - student_neg_logit
+
+        # supervised_loss = F.binary_cross_entropy_with_logits(
+        #     student_rank_dist,
+        #     torch.ones_like(student_rank_dist)
+        # )
+
+        # # ===============================
+        # # 4. Ranking Distillation (soft BCE)
+        # # ===============================
+        # teacher_pos_logit = torch.sum(user_emb * pos_true_item_emb, dim=1)
+        # teacher_neg_logit = torch.sum(user_emb * neg_true_item_emb, dim=1)
+        # teacher_rank_dist = teacher_pos_logit - teacher_neg_logit
+
+        # rank_distill_loss = F.binary_cross_entropy_with_logits(
+        #     student_rank_dist,
+        #     torch.sigmoid(teacher_rank_dist),
+        #     reduction="none"
+        # )
+
+        # rank_distill_loss = torch.mean(pos_weight * rank_distill_loss)
+
+        # # ===============================
+        # # 5. Identification Distillation
+        # # ===============================
+        # # student
+        # student_ii = torch.sum(pos_gen_item_emb * pos_gen_item_emb, dim=1)
+        # student_ij = torch.mean(
+        #     torch.matmul(pos_gen_item_emb, neg_gen_item_emb.T),
+        #     dim=1
+        # )
+        # student_iden_dist = student_ii - student_ij
+
+        # # teacher
+        # teacher_ii = torch.sum(pos_true_item_emb * pos_true_item_emb, dim=1)
+        # teacher_ij = torch.mean(
+        #     torch.matmul(pos_true_item_emb, neg_true_item_emb.T),
+        #     dim=1
+        # )
+        # teacher_iden_dist = teacher_ii - teacher_ij
+
+        # iden_distill_loss = F.binary_cross_entropy_with_logits(
+        #     student_iden_dist,
+        #     torch.sigmoid(teacher_iden_dist),
+        #     reduction="none"
+        # )
+
+        # iden_distill_loss = torch.mean(pos_weight * iden_distill_loss)
+
+        # # ===============================
+        # # 6. Logit-level L1 Distillation
+        # # ===============================
+        # emb_distill_loss = torch.mean(
+        #     torch.abs(teacher_pos_logit - student_pos_logit) +
+        #     torch.abs(teacher_neg_logit - student_neg_logit)
+        # )
         
-        # Generate item embeddings from content
-        gen_item_emb = self.encode_item(item_content)  # [2*batch, emb_dim]
+        # reg_loss = l2_regularization(model=self)
         
-        # Map user embeddings
-        map_user_emb = self.map_user(user_emb)  # [batch, emb_dim]
-        
-        # Split positive and negative items
-        pos_gen_item_emb = gen_item_emb[:batch_size]  # [batch, emb_dim]
-        neg_gen_item_emb = gen_item_emb[batch_size:]  # [batch, emb_dim]
-        
-        pos_true_item_emb = true_item_emb[:batch_size]  # [batch, emb_dim]
-        neg_true_item_emb = true_item_emb[batch_size:]  # [batch, emb_dim]
-        
-        # Compute frequency weights
-        if item_freq is not None:
-            item_weight = self.compute_frequency_weight(item_freq)
-            pos_weight = item_weight[:batch_size]
-            neg_weight = item_weight[batch_size:]
-        else:
-            pos_weight = torch.ones(batch_size, device=self.device)
-            neg_weight = torch.ones(batch_size, device=self.device)
-        
-        # ========== Loss 1: Supervised BPR Loss ==========
-        # Student ranking: map_user_emb × gen_item_emb
-        student_pos_logit = torch.sum(map_user_emb * pos_gen_item_emb, dim=1)  # [batch]
-        student_neg_logit = torch.sum(map_user_emb * neg_gen_item_emb, dim=1)  # [batch]
-        student_rank_distance = student_pos_logit - student_neg_logit  # [batch]
-        
-        # BPR loss with sigmoid
-        supervised_loss = F.binary_cross_entropy_with_logits(
-            student_rank_distance, 
-            torch.ones_like(student_rank_distance)
-        )
-        
-        # ========== Loss 2: Ranking Distillation Loss ==========
-        # Teacher ranking: true_user_emb × true_item_emb
-        teacher_pos_logit = torch.sum(user_emb * pos_true_item_emb, dim=1)  # [batch]
-        teacher_neg_logit = torch.sum(user_emb * neg_true_item_emb, dim=1)  # [batch]
-        teacher_rank_distance = teacher_pos_logit - teacher_neg_logit  # [batch]
-        
-        # Distill ranking difference with frequency weighting
-        rank_diff = torch.abs(student_rank_distance - teacher_rank_distance)  # [batch]
-        if self.tws:
-            # Weight by both pos and neg items
-            combined_weight = (pos_weight + neg_weight) / 2.0
-            rank_distill_loss = torch.mean(combined_weight * rank_diff)
-        else:
-            rank_distill_loss = torch.mean(rank_diff)
-        
-        # ========== Loss 3: Embedding Distillation Loss ==========
-        # Distill embeddings directly
-        pos_emb_diff = F.mse_loss(pos_gen_item_emb, pos_true_item_emb, reduction='none').sum(dim=1)  # [batch]
-        neg_emb_diff = F.mse_loss(neg_gen_item_emb, neg_true_item_emb, reduction='none').sum(dim=1)  # [batch]
-        
-        if self.tws:
-            emb_distill_loss = torch.mean(pos_weight * pos_emb_diff + neg_weight * neg_emb_diff)
-        else:
-            emb_distill_loss = torch.mean(pos_emb_diff + neg_emb_diff)
-        
-        # ========== Total Loss ==========
-        total_loss = (self.alpha * supervised_loss + 
-                     self.beta * rank_distill_loss + 
-                     self.gamma * emb_distill_loss)
-        
+        basic_loss = bpr_criterion(map_user_emb, pos_gen_item_emb, neg_gen_item_emb)
+        teacher_pos_score = torch.mul(user_emb, pos_true_item_emb).sum(dim=1)
+        teacher_neg_score = torch.mul(user_emb, neg_true_item_emb).sum(dim=1)
+        teacher_rank_distance = teacher_pos_score - teacher_neg_score
+        student_pos_score = torch.mul(map_user_emb, pos_gen_item_emb).sum(dim=1)
+        student_neg_score = torch.mul(map_user_emb, neg_gen_item_emb).sum(dim=1)
+        student_rank_distance = student_pos_score - student_neg_score
+
+        # Rating Distribution Aligning
+        rating_dist_loss = self.gamma * torch.mean(torch.abs(teacher_pos_score - student_pos_score)+
+                                                        torch.abs(teacher_neg_score - student_neg_score))
+        # Ranking Aligning
+        ranking_dist_loss = self.alpha * torch.mean(F.binary_cross_entropy_with_logits(student_rank_distance,
+                                                                            torch.sigmoid(teacher_rank_distance)))
+        # Identity Distribution Aligning
+        student_ii_logit = (pos_gen_item_emb * pos_gen_item_emb).sum(dim=1)
+        student_ij_logit = (pos_gen_item_emb.matmul(neg_gen_item_emb.t())).mean(dim=1)
+        student_iden_distance = student_ii_logit - student_ij_logit
+
+        teacher_ii_logit = (pos_true_item_emb * pos_true_item_emb).sum(dim=1)
+        teacher_ij_logit = (pos_true_item_emb.matmul(neg_true_item_emb.t())).mean(dim=1)
+        teacher_iden_distance = teacher_ii_logit - teacher_ij_logit
+        iden_dist_loss = self.beta * torch.mean(F.binary_cross_entropy_with_logits(student_iden_distance,
+                                                                        torch.sigmoid(teacher_iden_distance)))
+
+        reg_loss = l2_reg_norm(self.reg, user_emb, pos_true_item_emb, neg_true_item_emb, map_user_emb,
+                                    pos_gen_item_emb, neg_gen_item_emb)
+        batch_loss = basic_loss + rating_dist_loss + ranking_dist_loss + iden_dist_loss + reg_loss
+
+        # ===============================
+        # 7. Total Loss
+        # ===============================
+        # total_loss = (
+        #     supervised_loss
+        #     + self.alpha * rank_distill_loss
+        #     + self.beta  * iden_distill_loss
+        #     + self.gamma * emb_distill_loss
+        #     + self.reg * reg_loss
+        # )
+
         return {
-            'loss': total_loss,
-            'supervised_loss': supervised_loss,
-            'rank_distill_loss': rank_distill_loss,
-            'emb_distill_loss': emb_distill_loss
+            "loss": batch_loss,
+            "rank_distill_loss": ranking_dist_loss.detach(),
+            "iden_distill_loss": iden_dist_loss.detach(),
+            "emb_distill_loss": rating_dist_loss.detach(),
+            "reg_loss": reg_loss.detach()
         }
+
     
     def predict_cold_item_embedding(self, item_content):
         """
@@ -232,7 +305,7 @@ class ALDI(ColdItemStartModel):
     
     def init_cold_items_feature(self, dataset):
         """Initialize cold items features from dataset"""
-        self.all_items_feature = dataset.get_all_items_feature_tensor().to(self.device)
+        self.all_items_feature = self.convert_items_side_info_to_embedding(self.all_feature).to(self.device)
         self.cold_items = dataset.cold_item_list
         self.warm_items = dataset.train_item_list
         self.eval_warm_items = dataset.warm_item_list

@@ -85,7 +85,7 @@ class CVAR(ColdItemStartModel):
             # else:
             #     raise ValueError('illegal feature type for warm: {}'.format(feature_col))
             # item_embs.append(emb)
-            # start_dim += dim
+            start_dim += dim
         # sideinfo_emb = torch.concat(item_embs, dim=1)
         
         # encoder

@@ -231,8 +231,8 @@ class USIM(ColdItemStartModel):
 
         self.cold_item_ids = None
         self.warm_item_ids = None
+        self.content_dim = self.side_info_dim
         self.factor_num = self.model_config.get("factor_num", 200)
-        self.content_dim = self.model_config.get("content_dim", 300)
         self.mlp_hidden_dim = self.model_config.get("mlp_hidden_dim", 100)
         self.embedding_size = self.model_config.get("backbone_emb_dim")
 
@@ -756,7 +756,7 @@ class USIMMLP(ColdItemStartModel):
                  **kwargs):
         super(USIMMLP, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
-        self.content_dim = self.model_config.get("content_dim", 300)
+        self.content_dim = self.side_info_dim
         self.mlp_hidden_dim = self.model_config.get("mlp_hidden_dim", 100)
         self.item_embedding_dim = self.model_config.get("backbone_emb_dim")
         self.dropout_rate = self.model_config.get("dropout_rate", 0.001)

@@ -36,7 +36,7 @@ class LightGCN(CollaborativeFilteringModel):
 #             self.embedding_item.weight.data.copy_(torch.from_numpy(self.model_config['item_emb']))
 #             print('use pretarined data')
         self.f = nn.Sigmoid()
-        print(f"lgn is already to go(dropout:{self.model_config['dropout']})")
+        self.log(f"lgn is already to go(dropout:{self.model_config['dropout']})")
 
     def set_graph(self, dataset):
         self.dataset = dataset

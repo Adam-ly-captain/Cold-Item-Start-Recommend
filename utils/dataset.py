@@ -309,13 +309,19 @@ def build_feature_map(dataset_config, dtype='float32'):
             if len(item_feature.shape) == 1:
                 item_feature = np.expand_dims(item_feature, axis=1)  # [num_items, 1]
             _feature = torch.from_numpy(item_feature)
+            if feature['type'] == 'categorical':
+                _feature = _feature.to(dtype=torch.long)
+            else:
+                _feature = _feature.to(dtype=getattr(torch, dtype))
             if feature["normalize"]:
                 _feature = torch.nn.functional.normalize(_feature, p=2, dim=-1)
             feature_map[feature['name']] = {
                 "feature": _feature,
                 "type": feature['type'],
                 "samples": item_feature.shape[0],
-                "dim": item_feature.shape[1]
+                "dim": item_feature.shape[1] if feature['type'] != 'categorical' else feature.get("dim", item_feature.max() + 1),  # `+ 1` means padding idx
+                "emb_dim": feature.get("emb_dim", 64),
+                "padding_idx": feature.get("padding_idx", -1)
             }
             all_feature = torch.cat((all_feature, feature_map[feature['name']]['feature']), dim=1) if all_feature.numel() > 0 else feature_map[feature['name']]['feature']
             feature_cols.append(feature['name'])      

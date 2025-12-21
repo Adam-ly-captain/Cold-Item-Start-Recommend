@@ -19,7 +19,8 @@ python main.py --model lightgcn --dataset gowalla --task cf_graph --mode train -
 python main.py --model lightgcn --dataset baby --task cf_graph --mode train --tensorboard
 python main.py --model lightgcn --dataset XING --task cf_graph --mode train --tensorboard
 python main.py --model lightgcn --dataset CiteULike --task cf_graph --mode train --tensorboard
-
+python main.py --model lightgcn --dataset MovieLens-20M --task cf_graph --mode train --tensorboard
+python main.py --model lightgcn --dataset VG --task cf_graph --mode train --tensorboard
 
 # --------------------------- run SimGCL --------------------------------
 python main.py --model simgcl --dataset gowalla --task cf_graph --mode train --tensorboard

@@ -1,5 +1,5 @@
 from .base import CollaborativeFilteringModel
-from utils.criterion import bpr_criterion
+from utils.criterion import bpr_criterion, l2_reg_norm
 
 import torch.nn as nn
 
@@ -15,6 +15,7 @@ class BPRMF(CollaborativeFilteringModel):
         # super(BPRMF, self).__init__()
         self.cold_item_ids = None
         self.warm_item_ids = None
+        self.reg = float(self.model_config.get("reg_rate", 1e-3))
         self.n_user = self.dataset_config.get('all_num_users')
         self.n_item = self.dataset_config.get('all_num_items')
         self.embedding_size = self.model_config.get("latent_dim_rec")
@@ -61,4 +62,5 @@ class BPRMF(CollaborativeFilteringModel):
         neg_e = self.get_item_embedding(neg_items)
         
         bpr_loss = bpr_criterion(user_e, pos_e, neg_e)
-        return bpr_loss
+        reg_loss = l2_reg_norm(self.reg, user_e, pos_e, neg_e)
+        return bpr_loss, reg_loss

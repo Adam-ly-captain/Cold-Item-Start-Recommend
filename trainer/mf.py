@@ -11,6 +11,10 @@ class BPRMFTrainer(CollaborativeFilteringTrainer):
         
     def loss(self, users, pos_items, neg_items):
         neg_items = neg_items.reshape(-1)  # flatten
-        loss = self.cf_model.bpr_loss(users, pos_items, neg_items)
+        bpr_loss, reg_loss = self.cf_model.bpr_loss(users, pos_items, neg_items)
         
-        return loss
+        return {
+            "loss": bpr_loss + reg_loss,
+            "bpr_loss": bpr_loss,
+            "reg_loss": reg_loss
+        }

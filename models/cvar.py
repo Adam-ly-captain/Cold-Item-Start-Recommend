@@ -18,7 +18,7 @@ class CVAR(ColdItemStartModel):
         self.build()
 
     def build(self):
-        self.output_emb_size = 0
+        self.output_emb_size = self.side_info_dim
         # self.warmup_emb_layer = nn.ModuleDict()
         # for feature_col in self.feature_cols:
         #     size = self.feature_map[feature_col]["dim"]

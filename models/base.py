@@ -302,7 +302,61 @@ class MultiModalModel(BaseModel):
         super(MultiModalModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
         self.feature_map, self.feature_cols, self.all_feature = build_feature_map(dataset_config=dataset_config)
-        self.side_info_dim = sum([feat["dim"] for feat in self.feature_map.values()])
+        for feat_name, feat_info in self.feature_map.items():
+            if feat_info["type"] == "categorical":
+                attr_emb = nn.Embedding(
+                    num_embeddings=feat_info["dim"], 
+                    embedding_dim=feat_info["emb_dim"], 
+                    padding_idx=feat_info["padding_idx"]
+                )
+                setattr(self, f"{feat_name}_embedding", attr_emb)
+        self.side_info_dim = sum(
+            feat["emb_dim"] if feat["type"] == "categorical" else feat["emb_dim"]
+            for feat in self.feature_map.values()
+        )
+        
+    def convert_items_side_info_to_embedding(self, side_info):
+        # run in the gpu
+        item_embs = []
+        start_dim = 0
+        for feature_name in self.feature_cols: 
+            feat_type = self.feature_map[feature_name]["type"]
+            dim = self.feature_map[feature_name]["dim"]
+            x = side_info[:, start_dim: start_dim + dim]
+            if feat_type == "continuous":
+                emb = x
+            elif feat_type == "categorical":
+                embedding_layer = getattr(self, f"{feature_name}_embedding", None)
+                if embedding_layer is None:
+                    raise ValueError(f"Embedding layer for feature {feature_name} not found.")
+                
+                x = x.long().to(self.device)
+                emb = embedding_layer(x) \
+                        .sum(dim=1, keepdim=True).squeeze()  # sum pool
+            elif feat_type == "dense":
+                emb = x
+            else:
+                raise ValueError(f"illegal feature type : {feature_name}")
+            item_embs.append(emb.to(self.device))
+            start_dim += dim
+        side_info_emb = torch.concat(item_embs, dim=1)
+        return side_info_emb
+    
+    def get_sparse_feature_embedding(self, feature_name, feature_indices):
+        """
+        feature_name: str, name of the feature
+        feature_indices: LongTensor, shape: (batch_size, ...)
+        """
+        if feature_name not in self.feature_map:
+            raise ValueError(f"Feature {feature_name} not found in feature_map.")
+        feat_info = self.feature_map[feature_name]
+        if feat_info["type"] != "categorical":
+            raise ValueError(f"Feature {feature_name} is not categorical, cannot get sparse embedding.")
+        embedding_layer = getattr(self, f"{feature_name}_embedding", None)
+        if embedding_layer is None:
+            raise ValueError(f"Embedding layer for feature {feature_name} not found.")
+        return embedding_layer(feature_indices)
+
 
 
 class ColdItemStartModel(MultiModalModel):

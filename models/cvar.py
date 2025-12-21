@@ -19,19 +19,19 @@ class CVAR(ColdItemStartModel):
 
     def build(self):
         self.output_emb_size = 0
-        self.warmup_emb_layer = nn.ModuleDict()
-        for feature_col in self.feature_cols:
-            size = self.feature_map[feature_col]["dim"]
-            type = self.feature_map[feature_col]["type"]
-            if type == 'sparse' or type == 'seq':
-                self.output_emb_size += self.emb_dim
-                self.warmup_emb_layer["warmup_{}".format(feature_col)] = nn.Embedding(size, self.emb_dim)
-            elif type == 'continuous':
-                self.output_emb_size += 1
-            elif type == 'dense':
-                self.output_emb_size += size
-            else:
-                raise ValueError('illegal feature type for warm: {}'.format(feature_col))
+        # self.warmup_emb_layer = nn.ModuleDict()
+        # for feature_col in self.feature_cols:
+        #     size = self.feature_map[feature_col]["dim"]
+        #     type = self.feature_map[feature_col]["type"]
+        #     if type == 'sparse' or type == 'seq':
+        #         self.output_emb_size += self.emb_dim
+        #         self.warmup_emb_layer["warmup_{}".format(feature_col)] = nn.Embedding(size, self.emb_dim)
+        #     elif type == 'continuous':
+        #         self.output_emb_size += 1
+        #     elif type == 'dense':
+        #         self.output_emb_size += size
+        #     else:
+        #         raise ValueError('illegal feature type for warm: {}'.format(feature_col))
             
         self.mean_encoder = nn.Linear(self.emb_dim, self.latent_dim)
         self.log_v_encoder = nn.Linear(self.emb_dim, self.latent_dim)
@@ -62,37 +62,37 @@ class CVAR(ColdItemStartModel):
                 param.requires_grad_(False)
         return
 
-    def warm_item_id(self, warm_item_emb, side_info):
+    def warm_item_id(self, warm_item_emb, side_info_emb):
         # get embedding of item features
-        item_embs = []
+        # item_embs = []
         start_dim = 0
         for feature_col in self.feature_cols: 
-            type = self.feature_map[feature_col]["type"]
-            name = "warmup_{}".format(feature_col)
+            # type = self.feature_map[feature_col]["type"]
+            # name = "warmup_{}".format(feature_col)
             dim = self.feature_map[feature_col]["dim"]
-            x = side_info[:, start_dim: start_dim + dim]
+            x = side_info_emb[:, start_dim: start_dim + dim]
             if feature_col == "freq":
                 freq = x
-            if type == 'sparse':
-                emb = self.warmup_emb_layer[name](x).squeeze()
-            elif type == 'continuous':
-                emb = x
-            elif type == 'seq':
-                emb = self.warmup_emb_layer[name](x) \
-                        .sum(dim=1, keepdim=True).squeeze()  # sum pool
-            elif type == 'dense':
-                emb = x
-            else:
-                raise ValueError('illegal feature tpye for warm: {}'.format(feature_col))
-            item_embs.append(emb)
-            start_dim += dim
-        sideinfo_emb = torch.concat(item_embs, dim=1)
+            # if type == 'sparse':
+            #     emb = self.warmup_emb_layer[name](x).squeeze()
+            # elif type == 'continuous':
+            #     emb = x
+            # elif type == 'seq' or type == 'categorical':
+            #     emb = self.warmup_emb_layer[name](x) \
+            #             .sum(dim=1, keepdim=True).squeeze()  # sum pool
+            # elif type == 'dense':
+            #     emb = x
+            # else:
+            #     raise ValueError('illegal feature type for warm: {}'.format(feature_col))
+            # item_embs.append(emb)
+            # start_dim += dim
+        # sideinfo_emb = torch.concat(item_embs, dim=1)
         
         # encoder
         mean = self.mean_encoder(warm_item_emb)
         log_v = self.log_v_encoder(warm_item_emb)
-        mean_p = self.mean_encoder_p(sideinfo_emb)
-        log_v_p = self.log_v_encoder_p(sideinfo_emb)
+        mean_p = self.mean_encoder_p(side_info_emb)
+        log_v_p = self.log_v_encoder_p(side_info_emb)
         
         # gaussian sampling
         z = mean + 1e-4 * torch.exp(log_v * 0.5) * torch.randn(mean.size()).to(self.device)

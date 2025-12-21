@@ -517,6 +517,7 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         data_loader: test_loader or valid_loader
         """
         cold_items_side_info = self.train_loader.dataset.get_items_feature_tensor(self.cold_item_list).to(self.device)
+        cold_items_side_info = self.cold_rec_model.convert_items_side_info_to_embedding(cold_items_side_info)
         pretrained_user_emb, pretrained_cold_item_emb = self.get_pretrained_users_and_cold_items_embedding(cold_items_side_info)
         self.rec_metrics.build_faiss_index(item_emb=pretrained_cold_item_emb)
         
@@ -534,6 +535,7 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         
     def train_epoch(self, batch):
         warm_items, side_info = batch
+        side_info = self.cold_rec_model.convert_items_side_info_to_embedding(side_info)
         warm_items, side_info = warm_items.to(self.device), side_info.to(self.device)
         # warm item id to item id embedding
         warm_emb = self.train_loader.dataset.get_pretrained_items_embedding(warm_items).to(self.device)

@@ -149,7 +149,9 @@ class ALDITrainer(ColdItemStartBackboneBPRTrainer):
         
         # Get content features for items
         pos_item_content = self.train_loader.dataset.get_items_feature_tensor(pos_items.cpu().numpy())  # [batch, content_dim]
+        pos_item_content = self.cold_rec_model.convert_items_side_info_to_embedding(pos_item_content)
         neg_item_content = self.train_loader.dataset.get_items_feature_tensor(neg_items_first.cpu().numpy())  # [batch, content_dim]
+        neg_item_content = self.cold_rec_model.convert_items_side_info_to_embedding(neg_item_content)
         
         # Concatenate: [2*batch, content_dim]
         item_content = torch.cat([pos_item_content, neg_item_content], dim=0).to(self.device)

@@ -18,20 +18,19 @@ class CVAE(ColdItemStartModel):
         self.build()
 
     def build(self):
-        self.side_info_dim = 0
-        self.warmup_emb_layer = nn.ModuleDict()
-        for feature_col in self.feature_cols:
-            size = self.feature_map[feature_col]["dim"]
-            type = self.feature_map[feature_col]["type"]
-            if type == 'sparse' or type == 'seq':
-                self.side_info_dim += self.emb_dim
-                self.warmup_emb_layer["warmup_{}".format(feature_col)] = nn.Embedding(size, self.emb_dim)
-            elif type == 'continuous':
-                self.side_info_dim += 1
-            elif type == 'dense':
-                self.side_info_dim += size
-            else:
-                raise ValueError('illegal feature tpye for warm: {}'.format(feature_col))
+        # self.warmup_emb_layer = nn.ModuleDict()
+        # for feature_col in self.feature_cols:
+        #     size = self.feature_map[feature_col]["dim"]
+        #     type = self.feature_map[feature_col]["type"]
+        #     if type == 'sparse' or type == 'seq':
+        #         self.side_info_dim += self.emb_dim
+        #         self.warmup_emb_layer["warmup_{}".format(feature_col)] = nn.Embedding(size, self.emb_dim)
+        #     elif type == 'continuous':
+        #         self.side_info_dim += 1
+        #     elif type == 'dense':
+        #         self.side_info_dim += size
+        #     else:
+        #         raise ValueError('illegal feature tpye for warm: {}'.format(feature_col))
 
         self.mean_encoder_q = nn.Linear(self.emb_dim + self.side_info_dim, self.latent_dim)
         self.log_v_encoder_q = nn.Linear(self.emb_dim + self.side_info_dim, self.latent_dim)
@@ -64,40 +63,40 @@ class CVAE(ColdItemStartModel):
 
     def warm_item_id(self, warm_item_emb, side_info):
         # get embedding of item features
-        item_embs = []
-        start_dim = 0
-        for feature_col in self.feature_cols: 
-            type = self.feature_map[feature_col]["type"]
-            name = "warmup_{}".format(feature_col)
-            dim = self.feature_map[feature_col]["dim"]
-            x = side_info[:, start_dim: start_dim + dim]
-            if type == 'sparse':
-                emb = self.warmup_emb_layer[name](x).squeeze()
-            elif type == 'continuous':
-                emb = x
-            elif type == 'seq':
-                emb = self.warmup_emb_layer[name](x) \
-                        .sum(dim=1, keepdim=True).squeeze()  # sum pool
-            elif type == 'dense':
-                emb = x
-            else:
-                raise ValueError('illegal feature type for warm: {}'.format(feature_col))
-            item_embs.append(emb)
-            start_dim += dim
-        sideinfo_emb = torch.concat(item_embs, dim=1)
+        # item_embs = []
+        # start_dim = 0
+        # for feature_col in self.feature_cols: 
+        #     type = self.feature_map[feature_col]["type"]
+        #     name = "warmup_{}".format(feature_col)
+        #     dim = self.feature_map[feature_col]["dim"]
+        #     x = side_info[:, start_dim: start_dim + dim]
+        #     if type == 'sparse':
+        #         emb = self.warmup_emb_layer[name](x).squeeze()
+        #     elif type == 'continuous':
+        #         emb = x
+        #     elif type == 'seq':
+        #         emb = self.warmup_emb_layer[name](x) \
+        #                 .sum(dim=1, keepdim=True).squeeze()  # sum pool
+        #     elif type == 'dense':
+        #         emb = x
+        #     else:
+        #         raise ValueError('illegal feature type for warm: {}'.format(feature_col))
+        #     item_embs.append(emb)
+        #     start_dim += dim
+        # sideinfo_emb = torch.concat(item_embs, dim=1)
+        side_info_emb = side_info
         
-        mean_p = self.mean_encoder_p(sideinfo_emb)  # prior p(z|c)
-        log_v_p = self.log_v_encoder_p(sideinfo_emb)
+        mean_p = self.mean_encoder_p(side_info_emb)  # prior p(z|c)
+        log_v_p = self.log_v_encoder_p(side_info_emb)
         if self.training:
             # encoder
-            mean = self.mean_encoder_q(torch.concat([warm_item_emb, sideinfo_emb], 1))  # q(z|x,c)
-            log_v = self.log_v_encoder_q(torch.concat([warm_item_emb, sideinfo_emb], 1))
-
+            mean = self.mean_encoder_q(torch.concat([warm_item_emb, side_info_emb], 1))  # q(z|x,c)
+            log_v = self.log_v_encoder_q(torch.concat([warm_item_emb, side_info_emb], 1))
             # gaussian sampling
             z = mean + 1e-4 * torch.exp(log_v * 0.5) * torch.randn(mean.size()).to(self.device)
 
             # decoder
-            pred = self.decoder(torch.concat([z, sideinfo_emb], 1))
+            pred = self.decoder(torch.concat([z, side_info_emb], 1))
 
             # loss terms
             reg_term = kl_divergence_gaussian_v2(mean, log_v, mean_p, log_v_p)
@@ -107,7 +106,7 @@ class CVAE(ColdItemStartModel):
             # Use prior p(z|c) for inference
             # z = mean_p + 1e-4 * torch.exp(log_v_p * 0.5) * torch.randn(mean_p.size()).to(self.device)
             z = mean_p  # use mean for inference
-            pred = self.decoder(torch.concat([z, sideinfo_emb], 1))
+            pred = self.decoder(torch.concat([z, side_info_emb], 1))
             return pred        
 
 

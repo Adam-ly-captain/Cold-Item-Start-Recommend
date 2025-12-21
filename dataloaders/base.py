@@ -315,7 +315,7 @@ class TabularDataset(BaseDataset):
         unique_users = self.get_all_users()
         data_size = getattr(self, "data_size", getattr(self, "train_data_size", 0))
         if strategy == 'full':
-            for user_id in unique_users:
+            for user_id in tqdm.tqdm(unique_users, desc="Building BPR samples"):
                 pos_items = self.train_user_pos[user_id]
                 for pos_item_id in pos_items:
                     k_neg_items = self.sample_neg_item(pos_items=pos_items, user_id=user_id)
@@ -330,7 +330,7 @@ class TabularDataset(BaseDataset):
                 
         elif strategy == 'probabilistic':
             # per-user fixed-size sampling
-            for user_id in unique_users:
+            for user_id in tqdm.tqdm(unique_users, desc="Building BPR samples"):
                 pos_items = self.train_user_pos[user_id]
                 for _ in pos_items:
                     pos_item_id = pos_items[np.random.randint(len(pos_items))]
@@ -347,7 +347,7 @@ class TabularDataset(BaseDataset):
         elif strategy == 'original':
             # assert self.train_num_users == self.all_num_users, "The number of users in training set is different from the total number of users"
             users = np.random.randint(0, self.train_num_users, data_size)
-            for user_id in users:
+            for user_id in tqdm.tqdm(users, desc="Building BPR samples"):
                 pos_items = self.train_user_pos[user_id]
                 pos_item_id = pos_items[np.random.randint(len(pos_items))]
                 k_neg_items = self.sample_neg_item(pos_items=pos_items, user_id=user_id)

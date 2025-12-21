@@ -772,7 +772,7 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                 _metrics = metrics.get(eval_range)
                 for i, k in enumerate(self.rec_metrics.topk):
                     now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-                    f.write(f"{now} - [Epoch {self.models[0].current_epoch} Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
+                    f.write(f"{now} - [Epoch {self.models[0].current_epoch} ({eval_range}) Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
 
 
 class RLActorCriticWarmColdEndToEndTrainer(WarmColdEndToEndTrainer):

@@ -28,7 +28,7 @@ gan:
 
 
 ### backbone models
-lightgcn:
+LightGCN:
     model_class_name: LightGCN
     trainer_class_name: LightGCNTrainer
     optimizer: adam
@@ -53,7 +53,7 @@ lightgcn:
     device: cuda
 
 
-simgcl:
+SimGCL:
     model_class_name: SimGCL
     trainer_class_name: SimGCLTrainer
     optimizer: adam
@@ -80,7 +80,7 @@ simgcl:
     device: cuda
 
 
-bprmf:
+BPRMF:
     # special config
     reg_rate: 1e-3
 
@@ -105,7 +105,7 @@ bprmf:
 
 
 ### cold start models
-gorec:
+GoRec:
     model_class_name: GoRec
     trainer_class_name: GoRecTrainer
     optimizer: adam
@@ -130,7 +130,7 @@ gorec:
     device: cuda
 
 
-cvar:
+CVAR:
     model_class_name: CVAR
     trainer_class_name: CVARTrainer
     optimizer: adam
@@ -153,7 +153,7 @@ cvar:
     device: cuda
 
 
-cvae:
+CVAE:
     model_class_name: CVAE
     trainer_class_name: CVAETrainer
     optimizer: adam
@@ -176,7 +176,7 @@ cvae:
     device: cuda
 
 
-dropoutnet:
+DropoutNet:
     ## special config
     latent_dim: 128  # generate latent vector dimension in DropoutNet
     hidden_dims: [800, 400]  # hidden layer dimensions in DropoutNet
@@ -203,7 +203,7 @@ dropoutnet:
     device: cuda
 
 
-clcrec:
+CLCRec:
     ## special config
     temp_value: 0.1
     lr_lambda: 0.5
@@ -233,7 +233,7 @@ clcrec:
     device: cuda
 
 
-gar:
+GAR:
     ## special config (GAN architecture)
     alpha: 0.1    # similarity weight in generator loss (进一步增加,主要优化embedding相似性)
     beta: 0.1    # negative sample weight in discriminator loss (略微降低,平衡正负样本)
@@ -288,7 +288,7 @@ deepfm:
     device: cuda
 
 
-ccfcrec:
+CCFCRec:
     ## special config
     temp_value: 2.0
     lr_lambda: 0.5
@@ -319,7 +319,7 @@ ccfcrec:
     device: cuda
 
 
-aldi:
+ALDI:
     ## special config - ALDI hyperparameters
     hidden_dims: [200, 200]  # hidden layer dimensions for student networks, the last dim must be equal to backbone_emb_dim
     alpha: 0.9      # weight for supervised BPR loss
@@ -351,7 +351,7 @@ aldi:
     device: cuda
 
 
-usim:
+USIM:
     ## special config - USIM hyperparameters
     transition_rate: 0.05
     max_time: 7
@@ -386,7 +386,7 @@ usim:
     device: cuda
 
 
-usim-mlp:
+USIM-MLP:
     ## special config - USIM hyperparameters
     dropout_rate: 0.001
     content_dim: 300

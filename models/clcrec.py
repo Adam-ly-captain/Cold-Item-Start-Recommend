@@ -69,7 +69,7 @@ class CLCRec(ColdItemStartModel):
 
     
     def init_cold_items_feature(self, dataset):
-        self.all_items_feature = dataset.get_all_items_feature_tensor().to(self.device)
+        self.all_items_feature = self.convert_items_side_info_to_embedding(self.all_feature).to(self.device)
         self.cold_items = dataset.cold_item_list
         self.warm_items = dataset.train_item_list
         self.eval_warm_items = dataset.warm_item_list

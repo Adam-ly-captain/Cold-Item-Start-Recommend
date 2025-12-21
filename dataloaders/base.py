@@ -65,7 +65,7 @@ class ContrastiveLearningCollator(BaseCollator):
     
     
 class ColdStartItemCollator(BaseCollator):
-    def __init__(self, dataset_type='train'):
+    def __init__(self, dataset_type):
         super().__init__()
         
         self.dataset_type = dataset_type
@@ -458,18 +458,22 @@ class MultiModalDataset(TabularDataset):
         return items_feature
     
     def get_items_feature_tensor(self, item_ids):
-        if isinstance(item_ids, int) or isinstance(item_ids, np.integer):
+        if isinstance(item_ids, (int, np.integer)):
             item_ids = [item_ids]
-        items_feature = torch.tensor([])
-        for item_id in item_ids:
-            item_feature = torch.tensor([])
-            for feature_name in self.feature_cols:
-                feat_tensor = self.item_id_feature[item_id][feature_name]
-                feat_tensor = feat_tensor.clone().detach().unsqueeze(0)
-                item_feature = torch.cat((item_feature, feat_tensor), dim=-1)
-            items_feature = torch.cat((items_feature, item_feature), dim=0) if items_feature.numel() else item_feature
-        return items_feature  # shape: (num_items, side_info_dim), e.g. (1, 5120)
 
+        items_feature_list = []
+
+        for item_id in item_ids:
+            feat_list = []
+            for feature_name in self.feature_cols:
+                feat = self.item_id_feature[item_id][feature_name]
+                feat_list.append(feat)
+
+            item_feature = torch.cat(feat_list, dim=-1)
+            items_feature_list.append(item_feature)
+
+        return torch.stack(items_feature_list, dim=0)
+    
     def get_all_items_feature_tensor(self):
         return self.all_feature  # shape: (num_items, side_info_dim)
     

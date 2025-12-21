@@ -233,8 +233,8 @@ def l2_regularization(model):
 def l2_reg_norm(reg, *args):
     emb_loss = 0
     for emb in args:
-        emb_loss += torch.norm(emb, p=2)
-    return emb_loss * reg
+        emb_loss += torch.norm(emb, p=2) / emb.shape[0]
+    return emb_loss * reg * 1 / 2
 
 
 # from https://github.com/BestActionNow/CVAR/blob/main/model/warm.py

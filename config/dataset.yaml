@@ -124,8 +124,8 @@ CiteULike:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: bprmf_CiteULike_user_embedding_124_2025-12-20_11-18-31_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: bprmf_CiteULike_item_embedding_124_2025-12-20_11-18-31_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: bprmf_CiteULike_user_embedding_100_2025-12-22_01-02-56_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: bprmf_CiteULike_item_embedding_100_2025-12-22_01-02-56_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim, can not be normalized
         - {name: freq,    type: continuous, target: item, file: item_freq_3.npy,  use: False, normalize: False}  # frequency feature, used in CVAR

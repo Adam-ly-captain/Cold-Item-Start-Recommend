@@ -81,16 +81,19 @@ simgcl:
 
 
 bprmf:
+    # special config
+    reg_rate: 1e-3
+
     model_class_name: BPRMF
     trainer_class_name: BPRMFTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 64
-    batch_size: 2048
+    latent_dim_rec: 200
+    batch_size: 1024
     test_batch_size: 100
     A_split: False
     bigdata: False
-    weight_init: xavier_uniform
+    weight_init: nn_truncated_normal
     learning_rate: 1e-3
     # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
     early_stopping_patience: 10  # set to 0 to disable early stopping
@@ -292,6 +295,7 @@ ccfcrec:
     reg_weight: 0.1
     dim_E: 64  # generate latent vector dimension in CLCRec
     num_sample: 0.5
+    neg_k: 40
 
     ## common config
     model_class_name: CCFCRec
@@ -317,26 +321,27 @@ ccfcrec:
 
 aldi:
     ## special config - ALDI hyperparameters
-    hidden_dims: [200, 64]  # hidden layer dimensions for student networks, the last dim must be equal to backbone_emb_dim
-    alpha: 1.0      # weight for supervised BPR loss
-    beta: 1.0       # weight for ranking distillation loss
-    gamma: 0.5      # weight for embedding distillation loss
+    hidden_dims: [200, 200]  # hidden layer dimensions for student networks, the last dim must be equal to backbone_emb_dim
+    alpha: 0.9      # weight for supervised BPR loss
+    beta: 0.05       # weight for ranking distillation loss
+    gamma: 0.1      # weight for embedding distillation loss
+    reg: 1e-4       # weight for L2 regularization
     
     # Tanh Weighted Sampling (TWS) parameters
-    tws: True               # enable frequency-based sample weighting
+    tws: False               # enable frequency-based sample weighting
     freq_coef_a: 1.0        # frequency coefficient a in tanh(a*freq)
-    freq_coef_M: 1.0        # maximum weight cap M in tanh(M)
+    freq_coef_M: 4.0        # maximum weight cap M in tanh(M)
     
     ## common config
     model_class_name: ALDI
     trainer_class_name: ALDITrainer
     optimizer: adam
-    backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
+    backbone_emb_dim: 200    # embedding dimension from CF backbone (e.g., LightGCN)
     num_epochs: 1000
     batch_size: 1024         # smaller batch size for knowledge distillation
     weight_init: nn_truncated_normal
     learning_rate: 0.001
-    weight_decay: 1e-4      # L2 regularization
+    # weight_decay: 1e-4      # L2 regularization
     early_stopping_patience: 20
     eval_interval: 1
     checkpoint_path: ./results/checkpoints

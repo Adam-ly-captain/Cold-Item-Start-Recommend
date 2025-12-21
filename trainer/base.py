@@ -2,6 +2,7 @@ from utils.logger import Logger
 from utils.criterion import get_criterion
 from utils.optimizer import get_optimizer
 from utils.metrics import RecMetrics
+from utils.timer import timer
 
 import os
 import tqdm
@@ -350,6 +351,7 @@ class RankingRecommendTrainer(RecommendTrainer):
             self.epoch_loss = {}
             self.rec_model.train()
             if "cf" in self.task or "both" in self.task or "bpr" in self.task:
+                self.train_loader.dataset.switch2train()
                 self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
             for batch in tqdm.tqdm(self.train_loader, desc="Training"):
                 self.optimizer_zero_grad()

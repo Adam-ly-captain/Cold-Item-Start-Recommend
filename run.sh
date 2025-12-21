@@ -59,9 +59,11 @@ python main.py --model gar --dataset baby --task cold_item_start_bpr --mode trai
 
 
 # --------------------------- run ALDI -----------------------------------
-python main.py --model aldi --dataset baby --task cold_item_start --mode train --tensorboard
-python main.py --model aldi --dataset XING --task cold_item_start --mode train --tensorboard
-python main.py --model aldi --dataset CiteULike --task cold_item_start --mode train --tensorboard
+python main.py --model aldi --dataset baby --task cold_item_start_bpr --mode train --tensorboard
+python main.py --model aldi --dataset XING --task cold_item_start_bpr --mode train --tensorboard
+python main.py --model aldi --dataset CiteULike --task cold_item_start_bpr --mode train --tensorboard
+python main.py --model aldi --dataset Movielens-20M --task cold_item_start_bpr --mode train --tensorboard
+python main.py --model aldi --dataset VG --task cold_item_start_bpr --mode train --tensorboard
 
 
 # --------------------------- run USIM -----------------------------------

@@ -20,6 +20,8 @@ baby:
     train_data_file: train_2.txt
     valid_data_file: valid_2.txt
     test_data_file: test_2.txt
+    cold_valid_data_file: valid_2.txt
+    cold_test_data_file: test_2.txt
     cold_item_ids_file: cold_item_idx_2.npy
     all_num_users: 19445
     all_num_items: 7050

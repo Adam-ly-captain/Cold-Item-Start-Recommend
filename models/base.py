@@ -311,7 +311,7 @@ class MultiModalModel(BaseModel):
                 )
                 setattr(self, f"{feat_name}_embedding", attr_emb)
         self.side_info_dim = sum(
-            feat["emb_dim"] if feat["type"] == "categorical" else feat["emb_dim"]
+            feat["emb_dim"] if feat["type"] == "categorical" else feat["dim"]
             for feat in self.feature_map.values()
         )
         
@@ -319,6 +319,7 @@ class MultiModalModel(BaseModel):
         # run in the gpu
         item_embs = []
         start_dim = 0
+        device = self.device
         for feature_name in self.feature_cols: 
             feat_type = self.feature_map[feature_name]["type"]
             dim = self.feature_map[feature_name]["dim"]
@@ -330,15 +331,19 @@ class MultiModalModel(BaseModel):
                 if embedding_layer is None:
                     raise ValueError(f"Embedding layer for feature {feature_name} not found.")
                 
-                x = x.long().to(self.device)
+                device = embedding_layer.weight.device
+                x = x.long().to(device)
                 emb = embedding_layer(x) \
                         .sum(dim=1, keepdim=True).squeeze()  # sum pool
             elif feat_type == "dense":
                 emb = x
             else:
                 raise ValueError(f"illegal feature type : {feature_name}")
-            item_embs.append(emb.to(self.device))
+            item_embs.append(emb)
             start_dim += dim
+            
+        for i in range(len(item_embs)):
+            item_embs[i] = item_embs[i].to(device)
         side_info_emb = torch.concat(item_embs, dim=1)
         return side_info_emb
     

@@ -4,6 +4,7 @@ from scipy.sparse import csr_matrix
 import scipy.sparse as sp
 from os.path import join
 import time
+import tqdm
 
 import torch
 from torch.utils.data import Dataset, DataLoader
@@ -33,7 +34,7 @@ class BaseDataset(Dataset):
         return self.dataset_type
     
     def log(self, message, save_to_file=False):
-        Logger().log(f"[{self.dataset_name} dataset] : {message}")
+        Logger().log(f"[{self.dataset_name} {self.dataset_type} dataset] : {message}")
         if save_to_file:
             Logger().save(message)
 
@@ -127,15 +128,24 @@ class BaseDataLoader(DataLoader):
         
         # self.num_samples = len(self.dataset)
         # self.num_batches = int(np.ceil(self.num_samples / self.batch_size))
+        self.loader_type = kwargs.get("loader_type", "train")
         self.dataset_config = kwargs
 
     def __len__(self):
+        if self.loader_type == 'train':
+            self.dataset.switch2train()
+        elif self.loader_type == 'valid':
+            self.dataset.switch2valid()
+        elif self.loader_type == 'test':
+            self.dataset.switch2test()
+        else:
+            raise ValueError(f"Unsupported loader type: {self.loader_type}")
         self.num_samples = len(self.dataset)
         self.num_batches = int(np.ceil(self.num_samples / self.batch_size))
         return self.num_batches
     
     def log(self, message, save_to_file=False):
-        Logger().log(f"[{self.dataset.get_dataset_type()} dataloader] : {message}")
+        Logger().log(f"[{self.loader_type} dataloader] : {message}")
         if save_to_file:
             Logger().save(message)
             
@@ -189,6 +199,9 @@ class TabularDataset(BaseDataset):
         
         # load training/validation/testing data
         self.load_data()
+        self.pre_sample = self.dataset_config.get("pre_sample", False)
+        if self.pre_sample and self.dataset_type == 'train':
+            self.load_pre_sampled_bpr_samples()
 
     def load_data(self):
         """
@@ -280,12 +293,25 @@ class TabularDataset(BaseDataset):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
+        if self.dataset_type != 'train':
+            raise ValueError("BPR samples can only be built for training dataset.")
+        
         if not strategy:
             strategy = self.sample_strategy
         self.bpr_samples = []
+        
+        if self.pre_sample:
+            for _, row in tqdm.tqdm(self.user_pos_neg_df.iterrows(), total=len(self.user_pos_neg_df), desc="Building pre-sampled BPR samples"):
+                user_id = row['user_id']
+                pos_item_id = row['pos_item_id']
+                neg_item_ids = row['neg_item_ids']
+                # sample
+                sampled_neg_item_ids = np.random.choice(neg_item_ids, size=self.neg_k, replace=True).tolist()
+                self.bpr_samples.append((user_id, pos_item_id, sampled_neg_item_ids))
+            return
+        
         unique_users = self.get_all_users()
         data_size = getattr(self, "data_size", getattr(self, "train_data_size", 0))
-            
         if strategy == 'full':
             for user_id in unique_users:
                 pos_items = self.train_user_pos[user_id]
@@ -333,6 +359,33 @@ class TabularDataset(BaseDataset):
                     )
         else:
             raise ValueError(f"Unsupported bpr sample strategy: {strategy}")
+    
+    def load_pre_sampled_bpr_samples(self):
+        if self.dataset_type != 'train':
+            raise ValueError("Pre-sampled BPR samples can only be loaded for training dataset.")
+        if self.pre_sample is False:
+            raise ValueError("pre_sample flag is not set to True.")
+        
+        self.log("loading pre-sampled training data...")
+        
+        # read user_pos_neg file
+        user_pos_neg_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/user_pos_neg_samples_each_rating.pkl"
+        self.user_pos_neg_df = pd.read_pickle(user_pos_neg_file)
+        assert len(self.user_pos_neg_df) == self.train_data_size, "The number of pre-sampled BPR samples is not equal to train data size"
+        
+        # read neg_users file
+        neg_users_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/warm_emb_with_neg_users.csv"
+        self.neg_users_df = pd.read_csv(neg_users_file)
+        assert len(self.neg_users_df) == self.train_data_size, "The number of pre-sampled negative users is not equal to train data size"
+        
+        # read item self contrast file
+        item_self_contrast_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/item_self_contrast.pkl"
+        self.item_self_contrast_df = pd.read_pickle(item_self_contrast_file)  # the length of rows are equal to the number of train items, processed by warm_emb.csv
+        
+        # rename df columns
+        user_col = self.dataset_config.get("user_col", "user_id")
+        item_col = self.dataset_config.get("item_col", "item_id")
+        self.neg_users_df = self.neg_users_df.rename(columns={user_col: "user_id", item_col: "item_id"})
         
     def switch2train(self):
         # valid/test -> train
@@ -925,6 +978,11 @@ class GraphDataset(BaseDataset):
         self.__testDict = self.__build_test()
         # self.build_neg_items()
         self.sample_strategy = self.dataset_config.get("sample_strategy", "original")
+        
+        self.pre_sample = self.dataset_config.get("pre_sample", False)
+        if self.pre_sample and self.dataset_type == 'train':
+            self.load_pre_sampled_bpr_samples()
+        
         self.log(f"{self.dataset_name} is ready to go")
 
     @property
@@ -1115,12 +1173,24 @@ class GraphDataset(BaseDataset):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
+        if self.dataset_type != "train":
+            raise ValueError("BPR samples can only be built for training dataset")
         if not strategy:
             strategy = self.sample_strategy
         self.bpr_samples = []
+        
+        if self.pre_sample:
+            for _, row in tqdm.tqdm(self.user_pos_neg_df.iterrows(), total=len(self.user_pos_neg_df), desc="Building pre-sampled BPR samples"):
+                user_id = row['user_id']
+                pos_item_id = row['pos_item_id']
+                neg_item_ids = row['neg_item_ids']
+                # sample
+                sampled_neg_item_ids = np.random.choice(neg_item_ids, size=self.neg_k, replace=True).tolist()
+                self.bpr_samples.append((user_id, pos_item_id, sampled_neg_item_ids))
+            return
+            
         unique_users = self.trainUniqueUsers
         data_size = self.trainDataSize
-            
         if strategy == 'full':
             for user_id in unique_users:
                 pos_items = self._allPos[user_id]
@@ -1167,6 +1237,34 @@ class GraphDataset(BaseDataset):
                     )
         else:
             raise ValueError(f"Unsupported bpr sample strategy: {strategy}")
+    
+    def load_pre_sampled_bpr_samples(self):
+        if self.dataset_type != 'train':
+            raise ValueError("Pre-sampled BPR samples can only be loaded for training dataset.")
+        if self.pre_sample is False:
+            raise ValueError("pre_sample flag is not set to True.")
+        
+        self.log("loading pre-sampled training data...")
+        
+        # read user_pos_neg file
+        user_pos_neg_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/user_pos_neg_samples_each_rating.pkl"
+        self.user_pos_neg_df = pd.read_pickle(user_pos_neg_file)
+        assert len(self.user_pos_neg_df) == self.trainDataSize, "The number of pre-sampled BPR samples is not equal to train data size"
+        
+        # read neg_users file
+        neg_users_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/warm_emb_with_neg_users.csv"
+        self.neg_users_df = pd.read_csv(neg_users_file)
+        assert len(self.neg_users_df) == self.trainDataSize, "The number of pre-sampled negative users is not equal to train data size"
+        
+        # read item self contrast file
+        item_self_contrast_file = f"{self.dataset_config.get('preprocessed_data_path', './data/baby')}/item_self_contrast.pkl"
+        self.item_self_contrast_df = pd.read_pickle(item_self_contrast_file)  # the length of rows are equal to the number of train items, processed by warm_emb.csv
+        assert len(self.item_self_contrast_df) == len(set(list(self.trainItem))), "The number of item self contrast samples is not equal to train items"
+        
+        # rename df columns
+        user_col = self.dataset_config.get("user_col", "user_id")
+        item_col = self.dataset_config.get("item_col", "item_id")
+        self.neg_users_df = self.neg_users_df.rename(columns={user_col: "user_id", item_col: "item_id"})
     
     def __getitem__(self, index):
         if self.mode == 0:

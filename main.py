@@ -47,36 +47,40 @@ if __name__ == "__main__":
     dataset_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_dataset_class_name"))
     loader_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_loader_class_name"))
 
-    train_dataset = dataset_class(dataset_type='train', **dataset_config)
+    dataset = dataset_class(dataset_type='train', **dataset_config)
     train_loader = loader_class(
-        dataset=train_dataset,
+        dataset=dataset,
         batch_size=model_config.get("batch_size", 32),
         num_workers=model_config.get("num_workers", 4),
         shuffle=True,
         generator=generator,
         worker_init_fn=seed_worker,
+        loader_type='train',
         **dataset_config
     )
     train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
     
-    # init pytorch valid and test dataset
-    if dataset_config.get("valid_dataset", False):
-        valid_dataset = copy.deepcopy(train_dataset)
-        valid_dataset.switch2valid()
-    else:
-        # no valid dataset
-        valid_dataset = None
-    test_dataset = copy.deepcopy(train_dataset)
-    test_dataset.switch2test()
+    # # init pytorch valid and test dataset
+    # if dataset_config.get("valid_dataset", False):
+    #     # valid_dataset = copy.deepcopy(train_dataset)
+    #     # valid_dataset.switch2valid()
+    #     valid_dataset = dataset_class(dataset_type='valid', **dataset_config)
+    # else:
+    #     # no valid dataset
+    #     valid_dataset = None
+    # # test_dataset = copy.deepcopy(train_dataset)
+    # # test_dataset.switch2test()
+    # test_dataset = dataset_class(dataset_type='test', **dataset_config)
     
-    if valid_dataset:
+    if dataset_config.get("valid_dataset", False):
         valid_loader = loader_class(
-            dataset=valid_dataset,
+            dataset=dataset,
             batch_size=model_config.get("batch_size", 32),
             num_workers=model_config.get("num_workers", 4),
             shuffle=True,
             generator=generator,
             worker_init_fn=seed_worker,
+            loader_type='valid',
             **dataset_config
         )
         valid_loader.log("Valid data loader initialized. Number of records: {}".format(len(valid_loader.dataset)))
@@ -84,12 +88,13 @@ if __name__ == "__main__":
         valid_loader = None
         
     test_loader = loader_class(
-        dataset=test_dataset, 
+        dataset=dataset, 
         batch_size=model_config.get("test_batch_size", model_config.get("batch_size", 32)),
         num_workers=model_config.get("num_workers", 4),
         shuffle=False,
         generator=generator,
         worker_init_fn=seed_worker,
+        loader_type='test',
         **dataset_config
     )
     test_loader.log("Test data loader initialized. Number of records: {}".format(len(test_loader.dataset)))

@@ -36,9 +36,9 @@ baby:
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True,  normalize: False}  # 4096 dim
-        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True,  normalize: False}  # 4096 dim
-        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
+        - {name: image, type: dense,      target: item, file: image_feat.npy,  use: True, normalize: False}  # 4096 dim
+        - {name: text,  type: dense,      target: item, file: text_feat.npy,   use: True, normalize: False}  # 4096 dim
+        - {name: freq,  type: continuous, target: item, file: item_freq_3.npy, use: True, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config
@@ -190,9 +190,9 @@ MovieLens-20M:
     user_embedding_file: lightgcn_baby_user_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_baby_item_embedding_1000_2025-12-07_19-31-25_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image_feat,    type: dense,       target: item, file: image_feat.npy,    use: True,  normalize: False, padding_idx: -1, dim: 4096, emb_dim: 4096}  # 4096 dim
-        - {name: genres_onehot, type: categorical, target: item, file: genres_onehot.npy, use: True,  normalize: False, padding_idx: 18, dim: 19,   emb_dim: 128}  # 19 dim, 0 ~ 18
-        - {name: freq,          type: continuous,  target: item, file: item_freq_3.npy,   use: False, normalize: False, padding_idx: -1, dim: 1,    emb_dim: 1}  # frequency feature, used in CVAR
+        - {name: image_feat,    type: dense,       target: item, file: image_feat.npy,    use: True,  normalize: False, emb_dim: 4096}  # 4096 dim
+        - {name: genres_onehot, type: categorical, target: item, file: genres_onehot.npy, use: True,  normalize: False, emb_dim: 128, num_attrs: 19, padding_idx: 18}  # 19 dim, 0 ~ 18
+        - {name: freq,          type: continuous,  target: item, file: item_freq_3.npy,   use: False, normalize: False, emb_dim: 1}  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config
@@ -315,10 +315,10 @@ VG:
     user_embedding_file: lightgcn_VG_user_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained user embeddings
     item_embedding_file: lightgcn_VG_item_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
-        - {name: image,    type: dense,       target: item, file: processed_item_img_feature_stack.npy, use: True,  normalize: False, padding_idx: -1, dim: 4096,  emb_dim: 4096}  # 4096 dim
-        - {name: title,    type: categorical, target: item, file: processed_item_title_stack.npy,       use: True,  normalize: False, padding_idx: 0,  dim: 18319, emb_dim: 128}  # 19 dim, 0 ~ 18
-        - {name: category, type: categorical, target: item, file: processed_item_category_stack.npy,    use: True,  normalize: False, padding_idx: 0,  dim: 2831,  emb_dim: 128}  # 19 dim, 0 ~ 18
-        - {name: freq,     type: continuous,  target: item, file: item_freq_3.npy,                      use: False, normalize: False, padding_idx: -1, dim: 1,     emb_dim: 1}  # 4096 dim  # frequency feature, used in CVAR
+        - {name: image,    type: dense,       target: item, file: processed_item_img_feature_stack.npy, use: True,  normalize: False, emb_dim: 4096}  # 4096 dim
+        - {name: title,    type: categorical, target: item, file: processed_item_title_stack.npy,       use: False,  normalize: False, emb_dim: 128, num_attrs: 18319, padding_idx: 0}  # 19 dim, 0 ~ 18
+        - {name: category, type: categorical, target: item, file: processed_item_category_stack.npy,    use: False,  normalize: False, emb_dim: 128, num_attrs: 2831 , padding_idx: 0}  # 19 dim, 0 ~ 18
+        - {name: freq,     type: continuous,  target: item, file: item_freq_3.npy,                      use: False, normalize: False, emb_dim: 1}  # 4096 dim  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config

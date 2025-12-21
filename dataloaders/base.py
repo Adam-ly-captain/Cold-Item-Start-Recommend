@@ -164,9 +164,10 @@ class BPRDataLoader(BaseDataLoader):
 class ColdItemStartDataLoader(BaseDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
+        self.loader_type = kwargs.get("loader_type", "train")
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=collate_fn or ColdStartItemCollator(dataset.get_dataset_type()), **kwargs)
+                         collate_fn=collate_fn or ColdStartItemCollator(self.loader_type), **kwargs)
 
 
 class EndToEndDataLoader(BaseDataLoader):
@@ -180,9 +181,10 @@ class EndToEndDataLoader(BaseDataLoader):
 class RLDataLoader(BaseDataLoader):
     def __init__(self, dataset, batch_size=64, shuffle=False,
                  num_workers=1, collate_fn=None, **kwargs):
+        self.loader_type = kwargs.get("loader_type", "train")
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
-                         collate_fn=collate_fn or RLCollator(dataset.get_dataset_type()), **kwargs)
+                         collate_fn=collate_fn or RLCollator(self.loader_type), **kwargs)
 
 
 class TabularDataset(BaseDataset):
@@ -455,7 +457,7 @@ class MultiModalDataset(TabularDataset):
         ]
         return items_feature
     
-    def get_items_feature_tensor(self, item_ids, dtype=torch.float32):
+    def get_items_feature_tensor(self, item_ids):
         if isinstance(item_ids, int) or isinstance(item_ids, np.integer):
             item_ids = [item_ids]
         items_feature = torch.tensor([])
@@ -467,7 +469,7 @@ class MultiModalDataset(TabularDataset):
                 item_feature = torch.cat((item_feature, feat_tensor), dim=-1)
             items_feature = torch.cat((items_feature, item_feature), dim=0) if items_feature.numel() else item_feature
         return items_feature  # shape: (num_items, side_info_dim), e.g. (1, 5120)
-    
+
     def get_all_items_feature_tensor(self):
         return self.all_feature  # shape: (num_items, side_info_dim)
     
@@ -729,6 +731,7 @@ class ColdItemStartMultiModalDataset(MultiModalDataset):
 
 
 class ColdItemStartBPRDataset(ColdItemStartMultiModalDataset):
+    # not Backbone model and eval noly in cold items
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
@@ -873,6 +876,102 @@ class RLBackBoneWarmColdEndToEndDataset(WarmColdEndToEndDataset, BackboneDataset
                 return self.warm_test_num_users
             else:
                 return self.overall_test_num_users
+
+
+class ColdItemStartSelfContrastDataset(ColdItemStartBPRDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+    def __getitem__(self, index):
+        # result tuple: (user_id, pos_item_id, neg_item_id)
+        if self.dataset_type == 'train':
+            assert len(self.bpr_samples) == self.train_data_size, "The number of samples is not equal to train data size"
+            user_id = self.bpr_samples[index][0]
+            pos_item_id = self.bpr_samples[index][1]
+            neg_items = self.bpr_samples[index][2]
+            neg_user = self.neg_users_df[self.user_pos_neg_df['user_id'] == user_id]['neg_user'].values[0]  # numpy array
+            item_self_neg_contrast = self.item_self_contrast_df[self.item_self_contrast_df['item_id'] == pos_item_id]['neg_item_ids'].values[0]  # numpy array
+            # sample neg_k negative items for item self-contrast
+            if len(item_self_neg_contrast) >= self.neg_k:
+                self_neg_items = np.random.choice(item_self_neg_contrast, size=self.neg_k, replace=False)
+            else:
+                self_neg_items = item_self_neg_contrast
+            return (user_id, pos_item_id, neg_items, neg_user, self_neg_items)
+        elif self.dataset_type == 'valid':
+            assert len(self.valid_user_pos) == len(self.valid_user_list), "The number of valid users is ambiguous"
+            user_id = self.valid_user_list[index]
+            # (valid_user_id, train_user_pos, valid_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.valid_user_pos[user_id])
+        else:
+            assert len(self.test_user_pos) == len(self.test_user_list), "The number of test users is ambiguous"
+            user_id = self.test_user_list[index]
+            # (test_user_id, train_user_pos, test_user_pos)
+            return (user_id, self.train_user_pos[user_id], self.test_user_pos[user_id])
+        
+
+class ColdItemStartBackboneSelfContrastDataset(ColdItemStartSelfContrastDataset, BackboneDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class WarmColdEndtoEndSelfContrastDataset(WarmColdEndToEndDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+    def __getitem__(self, index):
+        if self.dataset_type == "train":
+            assert len(self.bpr_samples) == self.train_data_size, "The number of samples is not equal to train data size"
+            # return user_id and the positive and negative items of the user
+            user_id = self.bpr_samples[index][0]
+            pos_item_id = self.bpr_samples[index][1]
+            neg_items = self.bpr_samples[index][2]
+            neg_user = self.neg_users_df[self.user_pos_neg_df['user_id'] == user_id]['neg_user'].values[0]  # numpy array
+            item_self_neg_contrast = self.item_self_contrast_df[self.item_self_contrast_df['item_id'] == pos_item_id]['neg_item_ids'].values[0]  # numpy array
+            # sample neg_k negative items for item self-contrast
+            if len(item_self_neg_contrast) >= self.neg_k:
+                self_neg_items = np.random.choice(item_self_neg_contrast, size=self.neg_k, replace=False)
+            else:
+                self_neg_items = item_self_neg_contrast
+            return (user_id, pos_item_id, neg_items, neg_user, self_neg_items)
+        elif self.dataset_type == "valid":
+            if self.eval_range == "cold":
+                assert len(self.cold_valid_user_pos) == self.cold_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_valid_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_valid_user_pos) == self.warm_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_valid_user_pos[user_id])
+            else:
+                assert len(self.overall_valid_user_pos) == self.overall_valid_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_valid_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_valid_user_pos[user_id])
+        else:
+            # test stage
+            if self.eval_range == "cold":
+                assert len(self.cold_test_user_pos) == self.cold_test_num_users, "The number of test users is ambiguous"
+                user_id = self.cold_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.cold_test_user_pos[user_id])
+            elif self.eval_range == "warm":
+                assert len(self.warm_test_user_pos) == self.warm_test_num_users, "The number of test users is ambiguous"
+                user_id = self.warm_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.warm_test_user_pos[user_id])
+            else:
+                assert len(self.overall_test_user_pos) == self.overall_test_num_users, "The number of test users is ambiguous"
+                user_id = self.overall_test_user_list[index]
+                # (test_user_id, train_user_pos, test_user_pos)
+                train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
+                return (user_id, train_pos, self.overall_test_user_pos[user_id])
 
 
 # from https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/dataloader.py

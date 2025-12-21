@@ -160,6 +160,7 @@ MovieLens-20M:
     root_data_path: ./data
     raw_data_path: ./data/movielens-20m
     preprocessed_data_path: ./data/movielens-20m
+    pre_sample: True  # whether to pre-sample item IDs for each user to speed up training
     user_col: userId
     item_col: movieId
     train_data_file: warm_emb.txt

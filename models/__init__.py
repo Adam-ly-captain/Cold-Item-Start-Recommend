@@ -8,6 +8,7 @@ from .cvar import CVAR
 from .cvae import CVAE
 from .dropoutnet import DropoutNet
 from .clcrec import CLCRec
+from .ccfcrec import CCFCRec
 from .gar import GAR, GARv2
 from .aldi import ALDI
 from .usim import USIM, USIMMLP

@@ -314,6 +314,7 @@ class MultiModalModel(BaseModel):
             feat["emb_dim"] if feat["type"] == "categorical" else feat["dim"]
             for feat in self.feature_map.values()
         )
+        self.all_feature = self.convert_items_side_info_to_embedding(self.all_feature).to(self.device)
         
     def convert_items_side_info_to_embedding(self, side_info):
         # run in the gpu
@@ -376,6 +377,14 @@ class ColdItemStartModel(MultiModalModel):
         if self.warm_backbone:
             self.backbone_name = self.dataset_config.get("user_embedding_file", "").split("_")[0]
 
+    def init_cold_items_feature(self, dataset):
+        self.cold_items = dataset.cold_item_list
+
+    def init_all_items_feature(self, dataset):
+        self.cold_items = dataset.cold_item_list
+        self.warm_items = dataset.train_item_list
+        self.eval_warm_items = dataset.warm_item_list
+
     def save(self, checkpoint_file_name="", model_alias_name="", backbone_name=""):
         checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")
         if model_alias_name:
@@ -406,7 +415,7 @@ class ColdItemStartModel(MultiModalModel):
         self.log(f"Model saved to {full_path}")
         
         return full_path
-
+        
 
 class MultiModalCTRModel(MultiModalModel):
     def __init__(self, 

@@ -20,7 +20,9 @@ from .xing import (
     XINGCFDataset,
     XINGCFDataLoader,
     XINGRLEndToEndDataset,
-    XINGRLEndToEndDataLoader
+    XINGRLEndToEndDataLoader,
+    XINGEndtoEndSelfContrastDataset,
+    XINGSelfContrastDataLoader
 )
 from .citeulike import (
     CiteULikeGraphDataset,
@@ -34,7 +36,9 @@ from .citeulike import (
     CiteULikeCFDataset,
     CiteULikeCFDataLoader,
     CiteULikeRLEndToEndDataset,
-    CiteULikeRLEndToEndDataLoader
+    CiteULikeRLEndToEndDataLoader,
+    CiteULikeEndtoEndSelfContrastDataset,
+    CiteULikeSelfContrastDataLoader
 )
 from .movielens import (
     Movielens20MGraphDataset,
@@ -49,6 +53,8 @@ from .movielens import (
     Movielens20MCFDataLoader,
     Movielens20MRLEndToEndDataset,
     Movielens20MRLEndToEndDataLoader,
+    Movielens20MEndtoEndSelfContrastDataset,
+    Movielens20MSelfContrastDataLoader
 )
 from .vg import (
     VideoGamesGraphDataset,
@@ -62,6 +68,8 @@ from .vg import (
     VideoGamesCFDataset,
     VideoGamesCFDataLoader,
     VideoGamesRLEndToEndDataset,
-    VideoGamesRLEndToEndDataLoader
+    VideoGamesRLEndToEndDataLoader,
+    VideoGamesEndtoEndSelfContrastDataset,
+    VideoGamesSelfContrastDataLoader
 )
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

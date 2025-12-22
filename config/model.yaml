@@ -290,11 +290,12 @@ deepfm:
 
 CCFCRec:
     ## special config
-    temp_value: 2.0
-    lr_lambda: 0.5
-    reg_weight: 0.1
-    dim_E: 64  # generate latent vector dimension in CLCRec
-    num_sample: 0.5
+    tau: 0.1
+    lambda1: 0.1
+    attr_present_dim: 128
+    cat_implicit_dim: 128
+    implicit_dim: 128  # embedding dim
+    pos_k: 10
     neg_k: 40
 
     ## common config
@@ -304,7 +305,7 @@ CCFCRec:
     # backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
     num_epochs: 1000
     batch_size: 1024
-    # weight_init: truncated_normal  # normal, xavier_normal, xavier_uniform, uniform, truncated_normal, kaiming_uniform, kaiming_normal
+    weight_init: xavier_normal  # normal, xavier_normal, xavier_uniform, uniform, truncated_normal, kaiming_uniform, kaiming_normal
     # weight_init_mean: 0.01  # normal init mean, default is 0.0
     # weight_init_std: 0.01
     learning_rate: 0.001
@@ -313,7 +314,6 @@ CCFCRec:
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: ccfcrec.pt
-    idx2item: True  # whether to use idx2item mapping to get the original item ids when ranking
     warm_backbone: False  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2023
     device: cuda

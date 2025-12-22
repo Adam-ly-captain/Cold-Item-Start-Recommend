@@ -13,9 +13,6 @@ class GARTrainer(ColdItemStartBackboneTrainer):
         self.num_users = self.dataset_config.get("all_num_users")
         self.num_items = self.dataset_config.get("all_num_items")
 
-        # Initialize cold items feature first (sets dim_feat)
-        self.rec_model.init_cold_items_feature(train_loader.dataset)
-
         # Then set pretrained embeddings from backbone model (sets emb_dim and builds model)
         self.rec_model.set_pretrained_embeddings(self.all_users_emb, self.all_items_emb)
 

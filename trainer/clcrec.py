@@ -6,8 +6,6 @@ class CLCRecTrainer(WarmColdEndToEndTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(CLCRecTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         
-        self.rec_model.init_cold_items_feature(train_loader.dataset)
-        
     def get_pretrained_users_and_items_embedding(self):    
         # get all users embedding and items embedding to fully rank
         all_user_emb, all_items_emb = self.rec_model.get_user_item_embedding()

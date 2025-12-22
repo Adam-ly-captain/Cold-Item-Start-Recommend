@@ -11,9 +11,6 @@ class ALDITrainer(ColdItemStartBackboneBPRTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ALDITrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         
-        # Initialize cold items features
-        self.cold_rec_model.init_cold_items_feature(train_loader.dataset)
-        
         # Get item frequency if using TWS (Tanh Weighted Sampling)
         self.use_tws = self.model_config.get('tws', False)
         if self.use_tws:

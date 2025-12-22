@@ -18,7 +18,6 @@ class USIMTrainer(RLActorCriticWarmColdEndToEndBackboneTrainer):
             
     def get_pretrained_users_and_items_embedding(self):    
         # get all users embedding and items embedding to fully rank
-        # FIX: Pass ALL items' content, warm_item_list AND cold_item_list
         item_content = self.train_loader.dataset.get_items_feature_tensor(self.cold_item_list).to(self.device)
         item_content = self.rec_model.convert_items_side_info_to_embedding(item_content)
         all_items_emb = self.rec_model.get_item_emb(item_content, self.cold_item_list)

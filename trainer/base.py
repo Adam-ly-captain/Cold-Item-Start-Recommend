@@ -493,8 +493,9 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         super(ColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         if len(rec_models) == 1:
             self.cold_rec_model = rec_models[0]
+            self.cold_rec_model.init_cold_items_feature(train_loader.dataset)
         else:
-            self.cold_rec_models = rec_models
+            raise ValueError("Multiple models are not supported yet.")  # for GAN based models, e.g., GAR
             
         self.cold_item_list = self.train_loader.dataset.cold_item_list
         self.idx2item = {i: item_id for i, item_id in enumerate(self.cold_item_list)}
@@ -609,7 +610,8 @@ class ColdItemStartBackboneBPRTrainer(ColdItemStartBPRTrainer, ColdItemStartBack
 class WarmColdEndToEndTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(WarmColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
-
+        
+        self.rec_model.init_all_items_feature(train_loader.dataset)
         self.all_item_list = self.train_loader.dataset.item_list
         self.train_item_list = self.train_loader.dataset.train_item_list
         self.warm_item_list = self.train_loader.dataset.warm_item_list
@@ -858,3 +860,21 @@ class RLActorCriticWarmColdEndToEndBackboneTrainer(RLActorCriticWarmColdEndToEnd
     def get_backbone_pretrained_users_and_items_embedding(self):
         self.all_users_emb = self.train_loader.dataset.all_user_embedding
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
+
+
+class SelfContrastWarnColdEndToEndTrainer(WarmColdEndToEndTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(SelfContrastWarnColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+
+    def loss(self, users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items):
+        # # template
+        # loss = self.rec_model(users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items)
+        # return loss
+        raise NotImplementedError
+
+    def train_epoch(self, batch):
+        users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items = batch
+        users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(pos_items_list).to(self.device), torch.tensor(neg_items).to(self.device), torch.tensor(neg_users).to(self.device), torch.tensor(self_neg_items).to(self.device)
+        rec_loss = self.loss(users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items)
+        return rec_loss
+    

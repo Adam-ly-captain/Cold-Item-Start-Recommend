@@ -6,7 +6,6 @@ from utils.seed import seed_everything, seed_worker
 import models as model_zoo
 import dataloaders as dataloader_zoo
 import trainer as trainer_zoo
-import copy
 
 
 def log(message):
@@ -16,12 +15,11 @@ def log(message):
 def init_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', type=str, default='./config/', help='The config directory.')
-    parser.add_argument('--mode', type=str, default='train', help='The mode to run, including: [train, test, inference]')
-    parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use. Available datasets: [baby, gowalla]')
+    parser.add_argument('--mode', type=str, choices=['train', 'test'], default='train', help='The mode to run')
+    parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use.')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
-    parser.add_argument('--model', type=str, default='mdcvae', help='The model to use. Available models: [lightgcn, mdcvae]')
-    parser.add_argument('--task', type=str, default='cf_graph', help='Options: [cf, cf_graph, cold_item_start, both, rl], `both` means end-to-end training on warm and cold items')
-    parser.add_argument('--eval', type=str, default='cold', help='Options: [cold, both], `both` means evaluate on warm and cold items')
+    parser.add_argument('--model', type=str, default='mdcvae', help='The model to use.')
+    parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
@@ -37,6 +35,7 @@ def init_args():
         model_config['device'] = f"cuda:{args['gpu']}"
     if dataset_config['device'] == "cuda":
         dataset_config['device'] = f"cuda:{args['gpu']}"
+    dataset_config['pos_k'] = model_config.get("pos_k", 1)
     dataset_config['neg_k'] = model_config.get("neg_k", 1)
     return args, model_config, dataset_config, generator
 
@@ -59,18 +58,6 @@ if __name__ == "__main__":
         **dataset_config
     )
     train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
-    
-    # # init pytorch valid and test dataset
-    # if dataset_config.get("valid_dataset", False):
-    #     # valid_dataset = copy.deepcopy(train_dataset)
-    #     # valid_dataset.switch2valid()
-    #     valid_dataset = dataset_class(dataset_type='valid', **dataset_config)
-    # else:
-    #     # no valid dataset
-    #     valid_dataset = None
-    # # test_dataset = copy.deepcopy(train_dataset)
-    # # test_dataset.switch2test()
-    # test_dataset = dataset_class(dataset_type='test', **dataset_config)
     
     if dataset_config.get("valid_dataset", False):
         valid_loader = loader_class(
@@ -128,7 +115,5 @@ if __name__ == "__main__":
         trainer.fit()
     elif args['mode'] == 'test':
         trainer.test()
-    elif args['mode'] == 'inference':
-        trainer.inference()
     else:
         raise ValueError(f"Unsupported mode: {args['mode']}")

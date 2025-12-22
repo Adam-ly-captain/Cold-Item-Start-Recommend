@@ -91,6 +91,8 @@ CiteULike:
     cf_loader_class_name: CiteULikeCFDataLoader
     rl_dataset_class_name: CiteULikeRLEndToEndDataset
     rl_loader_class_name: CiteULikeRLEndToEndDataLoader
+    sc_both_dataset_class_name: CiteULikeEndtoEndSelfContrastDataset
+    sc_both_loader_class_name: CiteULikeSelfContrastDataLoader
     train:
         num_workers: 12
     test:
@@ -153,6 +155,8 @@ MovieLens-20M:
     cf_loader_class_name: Movielens20MCFDataLoader
     rl_dataset_class_name: Movielens20MRLEndToEndDataset
     rl_loader_class_name: Movielens20MRLEndToEndDataLoader
+    sc_both_dataset_class_name: Movielens20MEndtoEndSelfContrastDataset
+    sc_both_loader_class_name: Movielens20MSelfContrastDataLoader
     train:
         num_workers: 12
     test:
@@ -217,6 +221,8 @@ XING:
     cf_loader_class_name: XINGCFDataLoader
     rl_dataset_class_name: XINGRLEndToEndDataset
     rl_loader_class_name: XINGRLEndToEndDataLoader
+    sc_both_dataset_class_name: XINGEndtoEndSelfContrastDataset
+    sc_both_loader_class_name: XINGSelfContrastDataLoader
     train:
         num_workers: 12
     test:
@@ -279,6 +285,8 @@ VG:
     cf_loader_class_name: VideoGamesCFDataLoader
     rl_dataset_class_name: VideoGamesRLEndToEndDataset
     rl_loader_class_name: VideoGamesRLEndToEndDataLoader
+    sc_both_dataset_class_name: VideoGamesEndtoEndSelfContrastDataset
+    sc_both_loader_class_name: VideoGamesSelfContrastDataLoader
     train:
         num_workers: 12
     test:

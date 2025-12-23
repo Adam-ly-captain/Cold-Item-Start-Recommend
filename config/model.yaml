@@ -112,6 +112,7 @@ GoRec:
     ## common config
     model_class_name: GoRec
     trainer_class_name: GoRecTrainer
+    bwc_trainer_class_name: GoRecEndToEndTrainer
     optimizer: adam
     num_epochs: 1000
     encoder_layer: 0
@@ -137,6 +138,7 @@ GoRec:
 CVAR:
     model_class_name: CVAR
     trainer_class_name: CVARTrainer
+    bwc_trainer_class_name: CVAREndToEndTrainer
     optimizer: adam
     num_epochs: 1000
     # emb_dim: 64  # embedding dimension trained from backbone model
@@ -160,6 +162,7 @@ CVAR:
 CVAE:
     model_class_name: CVAE
     trainer_class_name: CVAETrainer
+    bwc_trainer_class_name: CVAEEndToEndTrainer
     optimizer: adam
     num_epochs: 1000
     emb_dim: 64  # embedding dimension trained from backbone model
@@ -189,6 +192,7 @@ DropoutNet:
     ## common config
     model_class_name: DropoutNet
     trainer_class_name: DropoutNetTrainer
+    bwc_trainer_class_name: DropoutNetEndToEndTrainer
     optimizer: adam
     # backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
     num_epochs: 1000
@@ -258,6 +262,7 @@ GAR:
     ## common config
     model_class_name: GARv2  # GAR, GARv2
     trainer_class_name: GARv2Trainer  # GARTrainer, GARv2Trainer
+    bwc_bpr_trainer_class_name: GARv2EndToEndTrainer
     optimizer: adam
     num_epochs: 1000
     batch_size: 1024
@@ -295,7 +300,7 @@ deepfm:
 
 CCFCRec:
     ## special config
-    tau: 1
+    tau: 0.1
     lambda1: 0.5
     attr_present_dim: 128
     cat_implicit_dim: 128
@@ -340,6 +345,7 @@ ALDI:
     ## common config
     model_class_name: ALDI
     trainer_class_name: ALDITrainer
+    bwc_bpr_trainer_class_name: ALDIEndToEndTrainer
     optimizer: adam
     # backbone_emb_dim: 200    # embedding dimension from CF backbone (e.g., LightGCN)
     num_epochs: 1000

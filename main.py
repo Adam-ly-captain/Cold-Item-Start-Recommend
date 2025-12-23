@@ -19,7 +19,7 @@ def init_args():
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use.')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use.')
-    parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
+    parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr', 'bwc', 'bwc_bpr'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
@@ -99,7 +99,7 @@ if __name__ == "__main__":
         model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), model_config=model_config, **args)
         models.append(model)
 
-    trainer_class = getattr(trainer_zoo, model_config.get("trainer_class_name"))
+    trainer_class = getattr(trainer_zoo, model_config.get(f"{args['task']}_trainer_class_name", model_config.get("trainer_class_name")))
     trainer = trainer_class(
         models=models,
         train_loader=train_loader, 

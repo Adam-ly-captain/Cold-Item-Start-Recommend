@@ -35,6 +35,7 @@ python main.py --model SimGCL --dataset CiteULike --task cf_graph --mode train -
 python main.py --model GoRec --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model GoRec --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
+python main.py --model GoRec --dataset CiteULike --task bwc --mode train --tensorboard
 
 # --------------------------- run CVAR --------------------------------
 python main.py --model CVAR --dataset baby --task cold_item_start --mode train --tensorboard
@@ -45,10 +46,14 @@ python main.py --model CVAR --dataset CiteULike --task cold_item_start --mode tr
 python main.py --model CVAE --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model CVAE --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
+python main.py --model CVAE --dataset CiteULike --task bwc --mode train --tensorboard
+
 
 # --------------------------- run DropoutNet ----------------------------
 python main.py --model DropoutNet --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model DropoutNet --dataset CiteULike --task cold_item_start --mode train --tensorboard
+
+python main.py --model DropoutNet --dataset CiteULike --task bwc --mode train --tensorboard
 
 
 # --------------------------- run CLCRec --------------------------------
@@ -67,9 +72,11 @@ python main.py --model CCFCRec --dataset Movielens-20M --task sc_both --mode tra
 
 
 # --------------------------- run GAR -----------------------------------
-python main.py --model GAR --dataset baby --task cold_item_start --mode train  # original GAR
-python main.py --model GAR --dataset baby --task cold_item_start_bpr --mode train  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
-python main.py --model GAR --dataset VG --task cold_item_start_bpr --mode train  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
+python main.py --model GAR --dataset baby --task cold_item_start --mode train --tensorboard  # original GAR
+python main.py --model GAR --dataset baby --task cold_item_start_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
+python main.py --model GAR --dataset VG --task cold_item_start_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
+
+python main.py --model GAR --dataset CiteULike --task bwc_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
 
 
 # --------------------------- run ALDI -----------------------------------
@@ -78,6 +85,9 @@ python main.py --model ALDI --dataset XING --task cold_item_start_bpr --mode tra
 python main.py --model ALDI --dataset CiteULike --task cold_item_start_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset Movielens-20M --task cold_item_start_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset VG --task cold_item_start_bpr --mode train --tensorboard
+
+python main.py --model ALDI --dataset CiteULike --task bwc_bpr --mode train --tensorboard
+python main.py --model ALDI --dataset VG --task bwc_bpr --mode train --tensorboard
 
 
 # --------------------------- run USIM -----------------------------------

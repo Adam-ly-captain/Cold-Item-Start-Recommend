@@ -22,6 +22,7 @@ python main.py --model LightGCN --dataset CiteULike --task cf_graph --mode train
 python main.py --model LightGCN --dataset MovieLens-20M --task cf_graph --mode train --tensorboard
 python main.py --model LightGCN --dataset VG --task cf_graph --mode train --tensorboard
 
+
 # --------------------------- run SimGCL --------------------------------
 python main.py --model SimGCL --dataset gowalla --task cf_graph --mode train --tensorboard
 python main.py --model SimGCL --dataset baby --task cf_graph --mode train --tensorboard
@@ -32,18 +33,22 @@ python main.py --model SimGCL --dataset CiteULike --task cf_graph --mode train -
 ## ----------------------- cold item start task -------------------------
 # --------------------------- run GoRec --------------------------------
 python main.py --model GoRec --dataset baby --task cold_item_start --mode train --tensorboard
+python main.py --model GoRec --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CVAR --------------------------------
 python main.py --model CVAR --dataset baby --task cold_item_start --mode train --tensorboard
+python main.py --model CVAR --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CVAE --------------------------------
 python main.py --model CVAE --dataset baby --task cold_item_start --mode train --tensorboard
+python main.py --model CVAE --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run DropoutNet ----------------------------
 python main.py --model DropoutNet --dataset baby --task cold_item_start --mode train --tensorboard
+python main.py --model DropoutNet --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 
 # --------------------------- run CLCRec --------------------------------
@@ -51,6 +56,7 @@ python main.py --model CLCRec --dataset baby --task both --mode train --tensorbo
 python main.py --model CLCRec --dataset XING --task both --mode train --tensorboard
 python main.py --model CLCRec --dataset CiteULike --task both --mode train --tensorboard
 python main.py --model CLCRec --dataset Movielens-20M --task both --mode train --tensorboard
+python main.py --model CLCRec --dataset VG --task both --mode train --tensorboard
 
 
 # --------------------------- run CCFCRec --------------------------------
@@ -59,9 +65,11 @@ python main.py --model CCFCRec --dataset XING --task sc_both --mode train --tens
 python main.py --model CCFCRec --dataset CiteULike --task sc_both --mode train --tensorboard
 python main.py --model CCFCRec --dataset Movielens-20M --task sc_both --mode train --tensorboard
 
+
 # --------------------------- run GAR -----------------------------------
 python main.py --model GAR --dataset baby --task cold_item_start --mode train  # original GAR
 python main.py --model GAR --dataset baby --task cold_item_start_bpr --mode train  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
+python main.py --model GAR --dataset VG --task cold_item_start_bpr --mode train  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
 
 
 # --------------------------- run ALDI -----------------------------------
@@ -78,4 +86,5 @@ python main.py --model USIM-MLP --dataset CiteULike --task cold_item_start --mod
 python main.py --model USIM-MLP --dataset VG --task cold_item_start --mode train --tensorboard  # need backbone
 
 ## -------------------------- USIM --------------------------------------
-python main.py --model USIM --dataset CiteULike --task rl --mode train
+python main.py --model USIM --dataset CiteULike --task rl --mode train --tensorboard
+python main.py --model USIM --dataset VG --task rl --mode train --tensorboard

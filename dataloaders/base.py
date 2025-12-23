@@ -18,6 +18,7 @@ class BaseDataset(Dataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__()
         
+        self.task = kwargs['task']
         self.dataset_type = dataset_type
         self.dataset_config = kwargs
         self.enable_valid = self.dataset_config.get("valid_dataset", False)
@@ -248,7 +249,7 @@ class TabularDataset(BaseDataset):
         # load training/validation/testing data
         self.load_data()
         self.pre_sample = self.dataset_config.get("pre_sample", False)
-        if self.pre_sample and self.dataset_type == 'train':
+        if self.pre_sample and self.dataset_type == "train" and self.task != "cold_item_start":
             self.load_pre_sampled_bpr_samples()
 
     def load_data(self):

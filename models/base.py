@@ -2,6 +2,7 @@ import os
 import torch.nn as nn
 import torch
 from datetime import datetime
+from functools import wraps
 
 from utils.logger import Logger
 from utils.dataset import build_feature_map
@@ -159,7 +160,7 @@ class BaseModel(nn.Module):
                     nn.init.trunc_normal_(m.weight, std=0.01)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
-            
+        
     def forward(self, *args, **kwargs):
         raise NotImplementedError("Subclasses should implement this method.")
     
@@ -364,7 +365,6 @@ class MultiModalModel(BaseModel):
         return embedding_layer(feature_indices)
 
 
-
 class ColdItemStartModel(MultiModalModel):
     def __init__(self, 
                 model_name,
@@ -376,14 +376,39 @@ class ColdItemStartModel(MultiModalModel):
         self.warm_backbone = self.model_config.get("warm_backbone", True)
         if self.warm_backbone:
             self.backbone_name = self.dataset_config.get("user_embedding_file", "").split("_")[0]
+        self.has_build = False        
 
+    def build_once(func):
+        @wraps(func)
+        def wrapper(self, *args, **kwargs):
+            if getattr(self, "has_build", False):
+                return
+            result = func(self, *args, **kwargs)
+            self.has_build = True
+            return result
+        return wrapper
+
+    @build_once
+    def build(self):
+        self._build()
+    
+    def _build(self):
+        raise NotImplementedError
+        
     def init_cold_items_feature(self, dataset):
         self.cold_items = dataset.cold_item_list
+        self.build()
 
     def init_all_items_feature(self, dataset):
         self.cold_items = dataset.cold_item_list
         self.warm_items = dataset.train_item_list
         self.eval_warm_items = dataset.warm_item_list
+        self.build()
+
+    def load_user_item_backbone_embedding(self, dataset):
+        self.all_users_emb = dataset.all_user_embedding
+        self.all_items_emb = dataset.all_item_embedding
+        self.build()
 
     def save(self, checkpoint_file_name="", model_alias_name="", backbone_name=""):
         checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")

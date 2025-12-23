@@ -288,10 +288,14 @@ class RankingRecommendTrainer(RecommendTrainer):
         super(RankingRecommendTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         if len(rec_models) == 1:
             self.rec_model = rec_models[0]  # only one model to train in most of cf frameworks, except by GAN variants
+            self.build_model()
         else:
             # TODO: new trainer for multiple models training
             raise ValueError("Multiple models are not supported yet.")  # for GAN based models, e.g., GAR
-            
+    
+    def build_model(self):
+        pass
+    
     def train_epoch(self, batch):
         """
         train one epoch
@@ -493,13 +497,15 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
         super(ColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         if len(rec_models) == 1:
             self.cold_rec_model = rec_models[0]
-            self.cold_rec_model.init_cold_items_feature(train_loader.dataset)
         else:
             raise ValueError("Multiple models are not supported yet.")  # for GAN based models, e.g., GAR
             
         self.cold_item_list = self.train_loader.dataset.cold_item_list
         self.idx2item = {i: item_id for i, item_id in enumerate(self.cold_item_list)}
 
+    def build_model(self):
+        self.rec_model.init_cold_items_feature(self.train_loader.dataset)
+    
     def loss(self, warm_items, side_info):
         # # template
         # loss = self.cold_rec_model(warm_items, side_info)
@@ -558,11 +564,14 @@ class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ColdItemStartBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         
+    def build_model(self):
         self.get_backbone_pretrained_users_and_items_embedding()
+        return super().build_model()
     
     def get_backbone_pretrained_users_and_items_embedding(self):
         self.all_users_emb = self.train_loader.dataset.all_user_embedding
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
+        self.rec_model.load_user_item_backbone_embedding(self.train_loader.dataset)
 
 
 class ColdItemStartBPRTrainer(ColdItemStartTrainer):
@@ -611,7 +620,6 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(WarmColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         
-        self.rec_model.init_all_items_feature(train_loader.dataset)
         self.all_item_list = self.train_loader.dataset.item_list
         self.train_item_list = self.train_loader.dataset.train_item_list
         self.warm_item_list = self.train_loader.dataset.warm_item_list
@@ -620,6 +628,9 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
         self.cold_idx2item = {i: item_id for i, item_id in enumerate(self.cold_item_list)}
         self.eval_ranges = ["warm", "cold", "overall"]
         self.warm_item2idx = {item_id: i for i, item_id in enumerate(self.warm_item_list)}
+        
+    def build_model(self):
+        self.rec_model.init_all_items_feature(self.train_loader.dataset)
         
     def loss(self, users, pos_items, neg_items):
         # # template
@@ -854,12 +865,15 @@ class RLActorCriticWarmColdEndToEndTrainer(WarmColdEndToEndTrainer):
 class RLActorCriticWarmColdEndToEndBackboneTrainer(RLActorCriticWarmColdEndToEndTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(RLActorCriticWarmColdEndToEndBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
-
+    
+    def build_model(self):
         self.get_backbone_pretrained_users_and_items_embedding()
+        return super().build_model()
     
     def get_backbone_pretrained_users_and_items_embedding(self):
         self.all_users_emb = self.train_loader.dataset.all_user_embedding
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
+        self.rec_model.load_user_item_backbone_embedding(self.train_loader.dataset)
 
 
 class SelfContrastWarnColdEndToEndTrainer(WarmColdEndToEndTrainer):

@@ -13,11 +13,10 @@ class CVAE(ColdItemStartModel):
                 **kwargs):
         super(CVAE, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
-        self.emb_dim = self.model_config.get("emb_dim", 16)
+        # self.emb_dim = self.model_config.get("emb_dim", 16)
         self.latent_dim = self.model_config.get("latent_dim", 16)  # also as dim of `z`
-        self.build()
 
-    def build(self):
+    def _build(self):
         # self.warmup_emb_layer = nn.ModuleDict()
         # for feature_col in self.feature_cols:
         #     size = self.feature_map[feature_col]["dim"]
@@ -31,13 +30,12 @@ class CVAE(ColdItemStartModel):
         #         self.side_info_dim += size
         #     else:
         #         raise ValueError('illegal feature tpye for warm: {}'.format(feature_col))
-
+        self.emb_dim = self.all_items_emb.shape[1]
         self.mean_encoder_q = nn.Linear(self.emb_dim + self.side_info_dim, self.latent_dim)
         self.log_v_encoder_q = nn.Linear(self.emb_dim + self.side_info_dim, self.latent_dim)
         self.mean_encoder_p = nn.Linear(self.side_info_dim, self.latent_dim)
         self.log_v_encoder_p = nn.Linear(self.side_info_dim, self.latent_dim)
         self.decoder = nn.Linear(self.side_info_dim + self.latent_dim, self.emb_dim)
-        return
 
     def init_all(self):
         for name, param in self.named_parameters():

@@ -17,14 +17,17 @@ class CLCRec(ColdItemStartModel):
 
     # def __init__(self, num_user, num_item, num_warm_item, edge_index, reg_weight, dim_E, v_feat, a_feat, t_feat, temp_value, num_neg, lr_lambda, is_word, num_sample=0.5):
     #     super(CLCRec, self).__init__()
+        self.dim_feat = self.side_info_dim
         self.num_user = self.dataset_config.get('all_num_users')
         self.num_item = self.dataset_config.get('all_num_items')
-        self.num_neg = self.dataset_config.get('neg_k', 1)
-        self.lr_lambda = self.model_config.get('lr_lambda')
+        self.num_neg  = self.dataset_config.get('neg_k', 1)
+        self.lr_lambda  = self.model_config.get('lr_lambda')
         self.reg_weight = self.model_config.get('reg_weight')
         self.temp_value = self.model_config.get('temp_value')
         self.num_sample = self.model_config.get('num_sample', 0.5)
+        self.hidden_dim = self.model_config.get('hidden_dim', 256)
         self.dim_E = self.model_config.get('dim_E')
+        self.all_items_feature = self.all_feature.to(self.device)
 
         # if v_feat is not None:
         #     self.v_feat = F.normalize(v_feat, dim=1)
@@ -49,15 +52,15 @@ class CLCRec(ColdItemStartModel):
         #     self.t_feat = None
         
 
-    def build(self):
+    def _build(self):
         # self.id_embedding = nn.Parameter(nn.init.xavier_normal_(torch.rand((self.num_user + self.num_item, self.dim_E))))
         self.user_embedding = nn.Parameter(nn.init.xavier_normal_(torch.rand((self.num_user, self.dim_E))))
         self.item_embedding = nn.Parameter(nn.init.xavier_normal_(torch.rand((self.num_item, self.dim_E))))
         
         self.MLP = nn.Linear(self.dim_E, self.dim_E)
 
-        self.encoder_layer1 = nn.Linear(self.dim_feat, 256)
-        self.encoder_layer2 = nn.Linear(256, self.dim_E)
+        self.encoder_layer1 = nn.Linear(self.dim_feat, self.hidden_dim)
+        self.encoder_layer2 = nn.Linear(self.hidden_dim, self.dim_E)
         
         self.att_weight_1 = nn.Parameter(nn.init.kaiming_normal_(torch.rand((self.dim_E, self.dim_E))))
         self.att_weight_2 = nn.Parameter(nn.init.kaiming_normal_(torch.rand((self.dim_E, self.dim_E))))
@@ -66,16 +69,6 @@ class CLCRec(ColdItemStartModel):
 
         self.item_embedding_result = nn.Parameter(nn.init.xavier_normal_(torch.rand((self.num_item, self.dim_E))), requires_grad=False)
         # self.result = nn.init.xavier_normal_(torch.rand((self.num_user + self.num_item, self.dim_E))).to(self.device)
-
-    
-    def init_cold_items_feature(self, dataset):
-        self.all_items_feature = self.all_feature.to(self.device)
-        self.cold_items = dataset.cold_item_list
-        self.warm_items = dataset.train_item_list
-        self.eval_warm_items = dataset.warm_item_list
-        self.dim_feat = self.side_info_dim
-
-        self.build()
         
 
     def encoder(self, mask=None):

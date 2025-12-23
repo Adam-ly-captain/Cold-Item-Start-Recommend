@@ -3,6 +3,7 @@ from .base import BaseComponent, ColdItemStartModel
 import torch
 import torch.nn as nn
 from torch.autograd import Variable
+from sklearn.cluster import KMeans
 
 
 class EncoderBlock(BaseComponent):
@@ -78,7 +79,7 @@ class Decoder(BaseComponent):
         self.size = latent_dim
         layers = []
         for i in range(layer):
-            layers.append(EncoderBlock(input_dim=self.size, output_dim=64))
+            layers.append(EncoderBlock(input_dim=self.size, output_dim=latent_dim))
             self.size = latent_dim
 
         self.geneator = nn.Sequential(*layers)
@@ -99,8 +100,12 @@ class GoRec(ColdItemStartModel):
         super(GoRec, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
         # latent space size
-        self.latent = self.model_config.get("latent_dim", 64)
-        self.z_size = self.model_config.get("latent_dim", 64)
+        # self.latent = self.model_config.get("latent_dim", 64)
+
+    def _build(self):
+        self.latent = self.all_items_emb.shape[1]
+        # self.z_size = self.model_config.get("latent_dim", 64)
+        self.z_size = self.all_items_emb.shape[1]
         self.encoder = Encoder(
             latent_dim=self.latent, 
             layer=self.model_config.get("encoder_layer", 0), 

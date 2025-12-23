@@ -12,7 +12,7 @@ class DropoutNetTrainer(ColdItemStartBackboneTrainer):
     def get_pretrained_users_and_cold_items_embedding(self, cold_items_side_info):    
         # get all cold items embedding
         num_cold_items = len(self.cold_item_list)
-        zero_emb = torch.zeros(num_cold_items, self.model_config.get('backbone_emb_dim', 64)).to(self.device)
+        zero_emb = torch.zeros(num_cold_items, self.all_items_emb.shape[1]).to(self.device)
         rec_cold_items_emb = self.cold_rec_model(zero_emb, cold_items_side_info)
     
         return self.all_users_emb, rec_cold_items_emb

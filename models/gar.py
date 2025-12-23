@@ -41,6 +41,9 @@ class GAR(ColdItemStartModel):
 
     def build(self):
         """Build Generator and Discriminator"""
+        if self.has_build:
+            return
+        
         # Generator: content -> embedding (output should be emb_dim)
         self.generator = GARMLP(
             input_dim=self.dim_feat,
@@ -66,10 +69,11 @@ class GAR(ColdItemStartModel):
             drop_rate=self.d_drop,
             bn_first=True
         )
+        self.has_build = True
 
     def init_cold_items_feature(self, dataset):
         """Initialize cold items feature and build model"""
-        self.all_items_feature = dataset.get_all_items_feature_tensor().to(self.device)
+        self.all_items_feature = self.all_feature.to(self.device)
         self.cold_items = dataset.cold_item_list
         self.warm_items = dataset.warm_item_list
         self.dim_feat = self.side_info_dim
@@ -304,28 +308,23 @@ class GARv2(ColdItemStartModel):
                 **kwargs):
         super(GARv2, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
+        self.content_dim = self.side_info_dim
         self.latent_size = self.model_config.get('latent_dim', 64)
         self.alpha = float(self.model_config.get('alpha', 0.5))
         self.beta = float(self.model_config.get('beta', 0.1))  
         self.reg = float(self.model_config.get('l2_lambda', 1e-4))
-        
-    def build(self):
+
+    def _build(self):
+        """Initialize cold items feature and build model"""
+        self.user_embedding = self.all_users_emb  # pretrained user embeddings
+        self.item_embedding = self.all_items_emb  # pretrained item embeddings
+        self.all_items_feature = self.all_feature.to(self.device)
         self.generator = nn.Sequential(
             nn.Linear(self.content_dim, 2 * self.latent_size),
             nn.Tanh(),
             nn.Linear(2 * self.latent_size, self.latent_size),
             nn.Tanh(),
         )
-
-    def _init_model(self, dataset, user_emb, item_emb):
-        """Initialize cold items feature and build model"""
-        self.all_items_feature = dataset.get_all_items_feature_tensor().to(self.device)
-        self.cold_items = dataset.cold_item_list
-        self.content_dim = self.side_info_dim
-        self.user_embedding = user_emb  # pretrained user embeddings
-        self.item_embedding = item_emb  # pretrained item embeddings
-        
-        self.build()
         
     def get_training_embs(self, uid, iid, nid):
         user_emb = self.user_embedding[uid]

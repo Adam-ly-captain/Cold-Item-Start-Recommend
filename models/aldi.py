@@ -40,7 +40,7 @@ class ALDI(ColdItemStartModel):
         super(ALDI, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
         # Model hyperparameters
-        self.emb_dim = self.model_config.get('backbone_emb_dim', 64)
+        # self.emb_dim = self.model_config.get('backbone_emb_dim', 64)
         self.content_dim = self.side_info_dim
         self.transformed_layers = self.model_config.get('hidden_dims', [200, 64])
         
@@ -54,15 +54,15 @@ class ALDI(ColdItemStartModel):
         self.tws = self.model_config.get('tws', False)
         self.freq_coef_a = float(self.model_config.get('freq_coef_a', 1.0))
         self.freq_coef_M = float(self.model_config.get('freq_coef_M', 4.0))
-        
-        self.build()
     
-    def build(self):
+    def _build(self):
         """
         Build student networks:
         - f_I: Item content encoder (transforms content features to embedding space)
         - f_U: User embedding mapper (maps teacher user embeddings)
         """
+        self.emb_dim = self.all_items_emb.shape[1]
+        
         # Item content encoder layers
         self.item_layers = nn.ModuleList()
         in_dim = self.content_dim

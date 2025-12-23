@@ -8,12 +8,11 @@ class TanHBlock(BaseComponent):
         super(TanHBlock, self).__init__()
         self.layer = nn.Linear(dim_in, dim_out)
         self.bn = nn.BatchNorm1d(
-                num_features=dim_out,
-                momentum=0.01,
-                eps=0.001
-                )
+            num_features=dim_out,
+            momentum=0.01,
+            eps=0.001
+        )
 
-    
     def forward(self, x):
         out = self.layer(x)
         out = self.bn(out)
@@ -41,11 +40,15 @@ class DropoutNet(ColdItemStartModel):
                  **kwargs):
         super(DropoutNet, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
-        self.rank_in = self.model_config.get("backbone_emb_dim", 64)
+        # self.rank_in = self.model_config.get("backbone_emb_dim", 64)
         self.phi_u_dim = 0  # not user content feature, only user ID embedding
         self.phi_v_dim = self.side_info_dim  # item side information
         self.model_select = self.model_config.get("hidden_dims")
-        self.rank_out = self.model_config.get("backbone_emb_dim")
+        # self.rank_out = self.model_config.get("backbone_emb_dim")
+        
+    def _build(self):
+        self.rank_in = self.all_items_emb.shape[1]
+        self.rank_out = self.all_items_emb.shape[1]
         
         u_dim = self.rank_in + self.phi_u_dim if self.phi_u_dim > 0 else self.rank_in
         v_dim = self.rank_in + self.phi_v_dim if self.phi_v_dim > 0 else self.rank_in

@@ -232,21 +232,9 @@ class USIM(ColdItemStartModel):
         self.cold_item_ids = None
         self.warm_item_ids = None
         self.content_dim = self.side_info_dim
-        self.factor_num = self.model_config.get("factor_num", 200)
         self.mlp_hidden_dim = self.model_config.get("mlp_hidden_dim", 100)
-        self.embedding_size = self.model_config.get("backbone_emb_dim")
-
-        self.CEloss = torch.nn.CrossEntropyLoss()
-
-        #self.content_mapper = content_mapping(args.content_dim , args.factor_num)
-        self.content_mapper = content_mapping(self.content_dim, self.mlp_hidden_dim, self.factor_num)
-
-        # self.actor_optimizer = optim.Adam(self.actor.parameters(),
-        #                                        lr=0.0005, weight_decay=1e-6)
-        # self.critic_optimizer = optim.Adam(self.critic.parameters(),
-        #                                    lr=0.001, weight_decay=1e-6)
-        self.buffer = Buffer(max_len = 10240)  # Increase buffer capacity 10x
-
+        # self.factor_num = self.model_config.get("factor_num", 200)
+        
         #self.one_hot_matirx = torch.eye(self.n_user).to(self.device)
         #self.one_hot_matirx = np.eye(self.n_user)
 
@@ -267,6 +255,22 @@ class USIM(ColdItemStartModel):
 
         self.noise_rate = 0#没用
         self.noise_rate2 = 0
+        
+    def _build(self):
+        self.factor_num = self.all_items_emb.shape[1]
+        # self.embedding_size = self.model_config.get("backbone_emb_dim")
+        self.embedding_size = self.all_items_emb.shape[1]
+
+        self.CEloss = torch.nn.CrossEntropyLoss()
+
+        #self.content_mapper = content_mapping(args.content_dim , args.factor_num)
+        self.content_mapper = content_mapping(self.content_dim, self.mlp_hidden_dim, self.factor_num)
+
+        # self.actor_optimizer = optim.Adam(self.actor.parameters(),
+        #                                        lr=0.0005, weight_decay=1e-6)
+        # self.critic_optimizer = optim.Adam(self.critic.parameters(),
+        #                                    lr=0.001, weight_decay=1e-6)
+        self.buffer = Buffer(max_len = 1024)  # Increase buffer capacity 10x
         
     def load_warm_model_embedding(self, pretrained_user_emb, pretrained_item_emb):
         self.item_embedding = pretrained_item_emb
@@ -758,12 +762,15 @@ class USIMMLP(ColdItemStartModel):
 
         self.content_dim = self.side_info_dim
         self.mlp_hidden_dim = self.model_config.get("mlp_hidden_dim", 100)
-        self.item_embedding_dim = self.model_config.get("backbone_emb_dim")
+        # self.item_embedding_dim = self.model_config.get("backbone_emb_dim")
         self.dropout_rate = self.model_config.get("dropout_rate", 0.001)
+
+    def _build(self):
+        self.item_embedding_dim = self.all_items_emb.shape[1]
         self.fc1 = torch.nn.Linear(self.content_dim, self.mlp_hidden_dim)
         self.fc2 = torch.nn.Linear(self.mlp_hidden_dim, self.item_embedding_dim)
         self.dropout = torch.nn.Dropout(p=self.dropout_rate)
-
+    
     def forward(self, content):
         score = F.relu(self.fc1(content))
         return self.fc2(score)

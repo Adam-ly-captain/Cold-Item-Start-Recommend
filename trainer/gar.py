@@ -216,11 +216,6 @@ class GARv2Trainer(ColdItemStartBackboneBPRTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(GARv2Trainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
 
-        self.init_gar_model()
-    
-    def init_gar_model(self):
-        self.rec_model._init_model(self.train_loader.dataset, self.all_users_emb, self.all_items_emb)
-    
     def get_pretrained_users_and_cold_items_embedding(self):    
         # get all users embedding and items embedding to fully rank
         all_user_emb, cold_items_emb = self.rec_model.get_user_cold_item_embedding()

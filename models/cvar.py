@@ -13,11 +13,12 @@ class CVAR(ColdItemStartModel):
                 **kwargs):
         super(CVAR, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
-        self.emb_dim = self.model_config.get("emb_dim", 16)
+        # self.emb_dim = self.model_config.get("emb_dim", 16)
+        
         self.latent_dim = self.model_config.get("latent_dim", 128)  # also as dim of `z`
-        self.build()
 
-    def build(self):
+    def _build(self):
+        self.emb_dim = self.all_items_emb.shape[1]
         self.output_emb_size = self.side_info_dim
         # self.warmup_emb_layer = nn.ModuleDict()
         # for feature_col in self.feature_cols:
@@ -38,7 +39,6 @@ class CVAR(ColdItemStartModel):
         self.mean_encoder_p = nn.Linear(self.output_emb_size, self.latent_dim)
         self.log_v_encoder_p = nn.Linear(self.output_emb_size, self.latent_dim)
         self.decoder = nn.Linear(1 + self.latent_dim, self.emb_dim)
-        return
 
     def init_all(self):
         for name, param in self.named_parameters():

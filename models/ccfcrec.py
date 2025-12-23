@@ -19,7 +19,23 @@ class CCFCRec(ColdItemStartModel):
         self.attr_present_dim = self.model_config.get("attr_present_dim", 128)
         self.num_user = self.dataset_config.get('all_num_users')
         self.num_item = self.dataset_config.get('all_num_items')
+        
+        # 参数初始化
+        # self.__init_param__()
 
+    # def __init_param__(self):
+    #     nn.init.xavier_normal_(self.attr_W1)
+    #     nn.init.xavier_normal_(self.attr_W2)
+    #     nn.init.xavier_normal_(self.image_projection)
+    #     # 生成层初始化
+    #     # user, item嵌入层的初始化, 没有预训练的情况下就初始化
+    #     if self.args.pretrain is False:
+    #         nn.init.xavier_normal_(self.user_embedding)
+    #         nn.init.xavier_normal_(self.item_embedding)
+    #     nn.init.xavier_normal_(self.gen_layer1.weight)
+    #     nn.init.xavier_normal_(self.gen_layer2.weight)
+    
+    def _build(self):
         self.attr_matrix = nn.Linear(self.side_info_dim, self.attr_present_dim, bias=False)
         # self.attr_matrix = nn.Parameter(torch.FloatTensor(self.all_items_feature.size(1), self.attr_present_dim))
         # 定义属性attribute注意力层
@@ -49,21 +65,6 @@ class CCFCRec(ColdItemStartModel):
         # 定义生成层，将(q_v_a, u)的信息，共同生成 q_v_c， 生成包含协同信息的item嵌入
         self.gen_layer1 = nn.Linear(self.attr_present_dim, self.model_config.get("cat_implicit_dim"))
         self.gen_layer2 = nn.Linear(self.attr_present_dim, self.attr_present_dim)
-        
-        # 参数初始化
-        # self.__init_param__()
-
-    # def __init_param__(self):
-    #     nn.init.xavier_normal_(self.attr_W1)
-    #     nn.init.xavier_normal_(self.attr_W2)
-    #     nn.init.xavier_normal_(self.image_projection)
-    #     # 生成层初始化
-    #     # user, item嵌入层的初始化, 没有预训练的情况下就初始化
-    #     if self.args.pretrain is False:
-    #         nn.init.xavier_normal_(self.user_embedding)
-    #         nn.init.xavier_normal_(self.item_embedding)
-    #     nn.init.xavier_normal_(self.gen_layer1.weight)
-    #     nn.init.xavier_normal_(self.gen_layer2.weight)
 
     def get_user_item_embedding(self):
         return self.user_embedding, self.item_embedding

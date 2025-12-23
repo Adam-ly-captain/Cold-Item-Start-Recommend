@@ -234,6 +234,38 @@ def rebuild_cold_item_start_dataset(train_path, valid_path, test_path, dataset_n
     return new_train_user_hist, new_valid_user_hist, new_test_user_hist
 
 
+def save_items_freq(all_item_freq, item_freq_scale_method, dataset_name, suffix):
+    # sort by item id
+    sorted_item_freq = dict(sorted(all_item_freq.items(), key=lambda x: x[0]))
+    if item_freq_scale_method == "log_normalize":
+        # log scale
+        max_freq = max(np.log1p(list(sorted_item_freq.values())))
+        min_freq = min(np.log1p(list(sorted_item_freq.values())))
+        # save item frequency
+        np.save(f'{dataset_name}/item_freq_{suffix}.npy', np.array([
+            (np.log1p(sorted_item_freq[item_id]) - min_freq) / (max_freq - min_freq) 
+            for item_id in sorted_item_freq
+        ]))
+    elif item_freq_scale_method == "normalize":
+        # normalize frequency
+        max_freq = max(sorted_item_freq.values())
+        min_freq = min(sorted_item_freq.values())
+    else:
+        raise ValueError(f"Unsupported item_freq_scale_method: {item_freq_scale_method}, please choose from ['log_normalize', 'normalize']")
+    
+    # save item frequency
+    if suffix:
+        np.save(f'{dataset_name}/item_freq_{suffix}.npy', np.array([
+            (sorted_item_freq[item_id] - min_freq) / (max_freq - min_freq) 
+            for item_id in sorted_item_freq
+        ]))
+    else:
+        np.save(f'{dataset_name}/item_freq.npy', np.array([
+            (sorted_item_freq[item_id] - min_freq) / (max_freq - min_freq) 
+            for item_id in sorted_item_freq
+        ]))
+
+
 def save_rec_dataset(train_user_hist, valid_user_hist, test_user_hist, cold_item_ids, all_item_freq, item_freq_scale_method="normalize", dataset_name='baby', suffix='1'):
     with open(f'{dataset_name}/train_{suffix}.txt', 'w') as f:
         for user_id in train_user_hist:
@@ -259,29 +291,13 @@ def save_rec_dataset(train_user_hist, valid_user_hist, test_user_hist, cold_item
                 
             f.write(line_text.strip() + '\n')
     
-    # sort by item id
-    sorted_item_freq = dict(sorted(all_item_freq.items(), key=lambda x: x[0]))
-    if item_freq_scale_method == "log_normalize":
-        # log scale
-        max_freq = max(np.log1p(list(sorted_item_freq.values())))
-        min_freq = min(np.log1p(list(sorted_item_freq.values())))
-        # save item frequency
-        np.save(f'{dataset_name}/item_freq_{suffix}.npy', np.array([
-            (np.log1p(sorted_item_freq[item_id]) - min_freq) / (max_freq - min_freq) 
-            for item_id in sorted_item_freq
-        ]))
-    elif item_freq_scale_method == "normalize":
-        # normalize frequency
-        max_freq = max(sorted_item_freq.values())
-        min_freq = min(sorted_item_freq.values())
-    else:
-        raise ValueError(f"Unsupported item_freq_scale_method: {item_freq_scale_method}, please choose from ['log_normalize', 'normalize']")
-    
-    # save item frequency
-    np.save(f'{dataset_name}/item_freq_{suffix}.npy', np.array([
-        (sorted_item_freq[item_id] - min_freq) / (max_freq - min_freq) 
-        for item_id in sorted_item_freq
-    ]))
+    # save freq of all items
+    save_items_freq(
+        all_item_freq=all_item_freq, 
+        item_freq_scale_method=item_freq_scale_method,
+        dataset_name=dataset_name,
+        suffix=suffix
+    )
     
     # save cold item index
     np.save(f'{dataset_name}/cold_item_idx_{suffix}.npy',np.array(cold_item_ids))
@@ -1039,6 +1055,39 @@ def rebuild_user_item_ids(
     # rebuild warm and cold object ids
     build_warm_and_cold_object_ids(datadir=datadir, cold_object=cold_object, user_col=user_col, item_col=item_col)
         
+
+def build_all_items_freq(train_path, valid_path, test_path, item_freq_scale_method="normalize", dataset_name='baby', suffix='2'):
+    """
+    source dataset format: user_id item_id_1 item_id_2 ...  (separated by space)
+    """
+    _, train_item_set, _, train_item_freq, _ = read_rec_data(data_path=train_path)
+    _, valid_item_set, _, valid_item_freq, _ = read_rec_data(data_path=valid_path)
+    _, test_item_set, _, test_item_freq, _ = read_rec_data(data_path=test_path)
+    
+    all_item_freq = {}
+    for item_id in train_item_set:
+        if item_id not in all_item_freq:
+            all_item_freq[item_id] = 0
+        all_item_freq[item_id] += train_item_freq[item_id]
+    
+    for item_id in valid_item_set:
+        if item_id not in all_item_freq:
+            all_item_freq[item_id] = 0
+        all_item_freq[item_id] += valid_item_freq[item_id]
+    
+    for item_id in test_item_set:
+        if item_id not in all_item_freq:
+            all_item_freq[item_id] = 0
+        all_item_freq[item_id] += test_item_freq[item_id]
+    
+    # save results
+    save_items_freq(
+        all_item_freq=all_item_freq,
+        item_freq_scale_method=item_freq_scale_method,
+        dataset_name=dataset_name,
+        suffix=suffix
+    )
+
         
 def build_cold_start_dataset_pipeline(
     datadir="./CiteULike", 

@@ -106,13 +106,17 @@ BPRMF:
 
 ### cold start models
 GoRec:
+    ## special config
+    num_clusters: 2000
+
+    ## common config
     model_class_name: GoRec
     trainer_class_name: GoRecTrainer
     optimizer: adam
     num_epochs: 1000
     encoder_layer: 0
     decoder_layer: 2
-    latent_dim: 64
+    # latent_dim: 200  # backbone embedding dimension
     dropout: 0.3
     batch_size: 256
     uni_coeff: 5
@@ -121,7 +125,7 @@ GoRec:
     learning_rate: 0.001
     # weight_decay: 0.0001
     l2_lambda: 0.0001
-    early_stopping_patience: 0  # set to 0 to disable early stopping
+    early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
@@ -135,7 +139,7 @@ CVAR:
     trainer_class_name: CVARTrainer
     optimizer: adam
     num_epochs: 1000
-    emb_dim: 64  # embedding dimension trained from backbone model
+    # emb_dim: 64  # embedding dimension trained from backbone model
     latent_dim: 64  # latent dimension in CVAR
     batch_size: 2048
     weight_init: uniform
@@ -186,7 +190,7 @@ DropoutNet:
     model_class_name: DropoutNet
     trainer_class_name: DropoutNetTrainer
     optimizer: adam
-    backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
+    # backbone_emb_dim: 64  # embedding dimension trained from backbone model, users and items are the same dimension
     num_epochs: 1000
     batch_size: 1024
     weight_init: truncated_normal  # normal, xavier_normal, xavier_uniform, uniform, truncated_normal, kaiming_uniform, kaiming_normal
@@ -209,6 +213,7 @@ CLCRec:
     lr_lambda: 0.5
     reg_weight: 0.01
     dim_E: 128  # generate latent vector dimension in CLCRec
+    hidden_dim: 256
     num_sample: 0.3
     neg_k: 256  # number of negative samples for contrastive learning
 
@@ -290,8 +295,8 @@ deepfm:
 
 CCFCRec:
     ## special config
-    tau: 0.1
-    lambda1: 0.1
+    tau: 1
+    lambda1: 0.5
     attr_present_dim: 128
     cat_implicit_dim: 128
     implicit_dim: 128  # embedding dim
@@ -336,13 +341,13 @@ ALDI:
     model_class_name: ALDI
     trainer_class_name: ALDITrainer
     optimizer: adam
-    backbone_emb_dim: 200    # embedding dimension from CF backbone (e.g., LightGCN)
+    # backbone_emb_dim: 200    # embedding dimension from CF backbone (e.g., LightGCN)
     num_epochs: 1000
     batch_size: 1024         # smaller batch size for knowledge distillation
     weight_init: nn_truncated_normal
     learning_rate: 0.001
     # weight_decay: 1e-4      # L2 regularization
-    early_stopping_patience: 20
+    early_stopping_patience: 10
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: aldi.pt
@@ -360,16 +365,16 @@ USIM:
     negative_k: 10
     weight: 0.5
     reward_cost: 0.2
-    factor_num: 64  # equal to backbone_emb_dim
+    # factor_num: 64  # equal to backbone_emb_dim
     content_dim: 300
     mlp_hidden_dim: 100
-    mlp_checkpoint_path: ./results/checkpoints/usim-mlp/model/usim-mlp_bprmf_CiteULike_68_2025-12-20_12-27-45_checkpoint.pt
+    mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_lightgcn_VG_6_2025-12-23_21-57-09_checkpoint.pt
     
     ## common config
     model_class_name: USIM
     trainer_class_name: USIMTrainer
     optimizer: adam
-    backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
+    # backbone_emb_dim: 64    # embedding dimension from CF backbone (e.g., LightGCN)
     num_epochs: 1000
     batch_size: 1024         # smaller batch size for knowledge distillation
     # weight_init: xavier_normal

@@ -93,6 +93,10 @@ CiteULike:
     rl_loader_class_name: CiteULikeRLEndToEndDataLoader
     sc_both_dataset_class_name: CiteULikeEndtoEndSelfContrastDataset
     sc_both_loader_class_name: CiteULikeSelfContrastDataLoader
+    bwc_dataset_class_name: CiteULikeWarmColdEndToEndForColdItemStartDataset
+    bwc_loader_class_name: CiteULikeWarmColdEndToEndForColdItemStartDataLoader
+    bwc_bpr_dataset_class_name: CiteULikeBackboneEndToEndDataset
+    bwc_bpr_loader_class_name: CiteULikeBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -130,7 +134,7 @@ CiteULike:
     item_embedding_file: bprmf_CiteULike_item_embedding_100_2025-12-22_01-02-56_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim, can not be normalized
-        - {name: freq,    type: continuous, target: item, file: item_freq.npy,    use: False, normalize: False}  # frequency feature, used in CVAR
+        - {name: freq,    type: continuous, target: item, file: item_freq.npy,    use: True,  normalize: False}  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config
@@ -157,6 +161,10 @@ MovieLens-20M:
     rl_loader_class_name: Movielens20MRLEndToEndDataLoader
     sc_both_dataset_class_name: Movielens20MEndtoEndSelfContrastDataset
     sc_both_loader_class_name: Movielens20MSelfContrastDataLoader
+    bwc_dataset_class_name: Movielens20MWarmColdEndToEndForColdItemStartDataset
+    bwc_loader_class_name: Movielens20MWarmColdEndToEndForColdItemStartDataLoader
+    bwc_bpr_dataset_class_name: Movielens20MBackboneEndToEndDataset
+    bwc_bpr_loader_class_name: Movielens20MBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -223,6 +231,10 @@ XING:
     rl_loader_class_name: XINGRLEndToEndDataLoader
     sc_both_dataset_class_name: XINGEndtoEndSelfContrastDataset
     sc_both_loader_class_name: XINGSelfContrastDataLoader
+    bwc_dataset_class_name: XINGWarmColdEndToEndForColdItemStartDataset
+    bwc_loader_class_name: XINGWarmColdEndToEndForColdItemStartDataLoader
+    bwc_bpr_dataset_class_name: XINGBackboneEndToEndDataset
+    bwc_bpr_loader_class_name: XINGBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -287,6 +299,10 @@ VG:
     rl_loader_class_name: VideoGamesRLEndToEndDataLoader
     sc_both_dataset_class_name: VideoGamesEndtoEndSelfContrastDataset
     sc_both_loader_class_name: VideoGamesSelfContrastDataLoader
+    bwc_dataset_class_name: VideoGamesWarmColdEndToEndForColdItemStartDataset
+    bwc_loader_class_name: VideoGamesWarmColdEndToEndForColdItemStartDataLoader
+    bwc_bpr_dataset_class_name: VideoGamesBackboneEndToEndDataset
+    bwc_bpr_loader_class_name: VideoGamesBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:

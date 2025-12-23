@@ -1,4 +1,4 @@
-from .base import ColdItemStartBackboneBPRTrainer
+from .base import ColdItemStartBackboneBPRTrainer, WarmColdEndToEndBackboneTrainer
 import torch
 
 
@@ -76,6 +76,68 @@ class ALDITrainer(ColdItemStartBackboneBPRTrainer):
         
         return user_emb, cold_item_emb
     
+    def loss(self, users, pos_items, neg_items):
+        """
+        Compute training loss
+        Args:
+            users: [batch_size] - user IDs
+            pos_items: [batch_size] - positive item IDs
+            neg_items: [batch_size, num_neg] or [batch_size] - negative item IDs
+        Returns:
+            dict with loss components
+        """
+        # Handle negative items shape
+        if len(neg_items.shape) == 1:
+            neg_items = neg_items.unsqueeze(1)
+        
+        batch_size = users.shape[0]
+        
+        # Get backbone embeddings for users
+        user_emb = self.all_users_emb[users]  # [batch, emb_dim]
+        
+        # Get backbone embeddings for items (teacher)
+        pos_true_item_emb = self.all_items_emb[pos_items]  # [batch, emb_dim]
+        
+        # For negative items, we only use the first negative sample
+        # to match the original ALDI implementation (pos vs neg pair)
+        neg_items_first = neg_items[:, 0]  # [batch]
+        neg_true_item_emb = self.all_items_emb[neg_items_first]  # [batch, emb_dim]
+        
+        # Concatenate pos and neg items: [2*batch, emb_dim]
+        true_item_emb = torch.cat([pos_true_item_emb, neg_true_item_emb], dim=0)
+        
+        # Get content features for items
+        pos_item_content = self.train_loader.dataset.get_items_feature_tensor(pos_items.cpu().numpy())  # [batch, content_dim]
+        pos_item_content = self.cold_rec_model.convert_items_side_info_to_embedding(pos_item_content)
+        neg_item_content = self.train_loader.dataset.get_items_feature_tensor(neg_items_first.cpu().numpy())  # [batch, content_dim]
+        neg_item_content = self.cold_rec_model.convert_items_side_info_to_embedding(neg_item_content)
+        
+        # Concatenate: [2*batch, content_dim]
+        item_content = torch.cat([pos_item_content, neg_item_content], dim=0).to(self.device)
+        
+        # Get item frequencies if using TWS
+        if self.use_tws:
+            pos_freq = self.get_item_frequency(pos_items)
+            neg_freq = self.get_item_frequency(neg_items_first)
+            item_freq = torch.cat([pos_freq, neg_freq], dim=0)  # [2*batch]
+        else:
+            item_freq = None
+        
+        # Forward pass
+        loss_dict = self.cold_rec_model(
+            user_emb=user_emb,
+            item_content=item_content,
+            true_item_emb=true_item_emb,
+            item_freq=item_freq
+        )
+        
+        return loss_dict
+
+
+class ALDIEndToEndTrainer(WarmColdEndToEndBackboneTrainer, ALDITrainer):
+    def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ALDIEndToEndTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+    
     def get_pretrained_users_and_items_embedding(self):
         """
         Get user and all item embeddings for evaluation
@@ -107,12 +169,27 @@ class ALDITrainer(ColdItemStartBackboneBPRTrainer):
         backbone_item_emb = self.all_items_emb
         
         # Get mapped user embeddings and warm item embeddings
-        user_emb, warm_item_emb = self.cold_rec_model.get_user_warm_item_embedding(
-            backbone_user_emb,
-            backbone_item_emb
-        )
+        # user_emb, warm_item_emb = self.cold_rec_model.get_user_warm_item_embedding(
+        #     backbone_user_emb,
+        #     backbone_item_emb
+        # )
         
-        return user_emb, warm_item_emb
+        return backbone_user_emb, self.all_items_emb[self.warm_item_list]
+    
+    def get_pretrained_users_and_cold_items_embedding(self):
+        """
+        Get user and cold item embeddings for evaluation
+        Returns:
+            user_emb: [num_users, emb_dim]
+            cold_item_emb: [num_cold_items, emb_dim]
+        """
+        # Get backbone embeddings
+        backbone_user_emb = self.all_users_emb
+        
+        # Generate cold item embeddings using trained student network
+        user_emb, cold_item_emb = self.cold_rec_model.get_user_cold_item_embedding(backbone_user_emb)
+        
+        return user_emb, cold_item_emb
     
     def loss(self, users, pos_items, neg_items):
         """

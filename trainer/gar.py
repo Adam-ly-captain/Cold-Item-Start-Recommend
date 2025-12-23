@@ -1,4 +1,4 @@
-from .base import ColdItemStartBackboneTrainer, ColdItemStartBackboneBPRTrainer
+from .base import ColdItemStartBackboneTrainer, ColdItemStartBackboneBPRTrainer, WarmColdEndToEndBackboneTrainer
 import torch
 import tqdm
 
@@ -228,3 +228,34 @@ class GARv2Trainer(ColdItemStartBackboneBPRTrainer):
             'rec_loss': rec_loss,
             'gen_loss': gen_loss
         }
+
+
+class GARv2EndToEndTrainer(WarmColdEndToEndBackboneTrainer):
+    def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(GARv2EndToEndTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+
+    def get_pretrained_users_and_cold_items_embedding(self):    
+        # get all users embedding and items embedding to fully rank
+        all_user_emb, cold_items_emb = self.rec_model.get_user_cold_item_embedding()
+        return all_user_emb, cold_items_emb
+    
+    def get_pretrained_users_and_items_embedding(self):
+        all_item_emb = self.all_items_emb.clone()
+        _, rec_cold_items_emb = self.get_pretrained_users_and_cold_items_embedding()  # to update cold items embedding
+        all_item_emb[self.cold_item_list] = rec_cold_items_emb
+        return self.all_users_emb, all_item_emb
+        
+    def get_pretrained_users_and_warm_items_embedding(self):
+        # get warm item embedding
+        warm_item_emb = self.all_items_emb[self.warm_item_list]
+        
+        return self.all_users_emb, warm_item_emb
+
+    def loss(self, users, pos_items, neg_items):
+        loss, rec_loss, gen_loss = self.rec_model.loss(users, pos_items, neg_items)
+        return {
+            'loss': loss,
+            'rec_loss': rec_loss,
+            'gen_loss': gen_loss
+        }
+

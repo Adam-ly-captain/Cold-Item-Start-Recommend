@@ -790,6 +790,41 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                     f.write(f"{now} - [Epoch {self.models[0].current_epoch} ({eval_range}) Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
 
 
+class WarmColdEndToEndBackboneTrainer(WarmColdEndToEndTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(WarmColdEndToEndBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+    
+    def build_model(self):
+        self.get_backbone_pretrained_users_and_items_embedding()
+        return super().build_model()
+    
+    def get_backbone_pretrained_users_and_items_embedding(self):
+        self.all_users_emb = self.train_loader.dataset.all_user_embedding
+        self.all_items_emb = self.train_loader.dataset.all_item_embedding
+        self.rec_model.load_user_item_backbone_embedding(self.train_loader.dataset)
+
+
+class WarmColdEndToEndBackboneForColdItemStartTrainer(WarmColdEndToEndBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(WarmColdEndToEndBackboneForColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        self.cold_rec_model = rec_models[0]
+        
+    def loss(self, warm_emb, side_info):
+        # # template
+        # loss = self.rec_model(warm_emb, side_info)
+        # return loss
+        raise NotImplementedError
+        
+    def train_epoch(self, batch):
+        warm_items, side_info = batch
+        side_info = self.cold_rec_model.convert_items_side_info_to_embedding(side_info)
+        warm_items, side_info = warm_items.to(self.device), side_info.to(self.device)
+        # warm item id to item id embedding
+        warm_emb = self.train_loader.dataset.get_pretrained_items_embedding(warm_items).to(self.device)
+        rec_loss = self.loss(warm_emb, side_info)
+        return rec_loss
+
+
 class RLActorCriticWarmColdEndToEndTrainer(WarmColdEndToEndTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(RLActorCriticWarmColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)

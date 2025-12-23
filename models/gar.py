@@ -309,7 +309,7 @@ class GARv2(ColdItemStartModel):
         super(GARv2, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
         self.content_dim = self.side_info_dim
-        self.latent_size = self.model_config.get('latent_dim', 64)
+        # self.latent_size = self.model_config.get('latent_dim', 64)
         self.alpha = float(self.model_config.get('alpha', 0.5))
         self.beta = float(self.model_config.get('beta', 0.1))  
         self.reg = float(self.model_config.get('l2_lambda', 1e-4))
@@ -318,6 +318,7 @@ class GARv2(ColdItemStartModel):
         """Initialize cold items feature and build model"""
         self.user_embedding = self.all_users_emb  # pretrained user embeddings
         self.item_embedding = self.all_items_emb  # pretrained item embeddings
+        self.latent_size = self.all_items_emb.shape[1]
         self.all_items_feature = self.all_feature.to(self.device)
         self.generator = nn.Sequential(
             nn.Linear(self.content_dim, 2 * self.latent_size),

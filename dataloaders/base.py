@@ -84,6 +84,28 @@ class ColdStartItemCollator(BaseCollator):
         else:
             return default_collate(batch)
         
+
+class ColdStartItemEndToEndCollator(BaseCollator):
+    def __init__(self, dataset_type):
+        super().__init__()
+        
+        self.dataset_type = dataset_type
+
+    def __call__(self, batch):
+        if self.dataset_type == 'test' or self.dataset_type == 'valid':
+            user_ids = []
+            all_pos = []
+            all_neg = []  # also can be `test_pos`
+            
+            for user_id, pos_list, neg_list in batch:
+                user_ids.append(user_id)
+                all_pos.append(pos_list)
+                all_neg.append(neg_list)
+            
+            return user_ids, all_pos, all_neg
+        else:
+            return default_collate(batch)
+        
         
 class RLCollator(BaseCollator):
     def __init__(self, dataset_type='train'):
@@ -213,6 +235,15 @@ class EndToEndDataLoader(BaseDataLoader):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn or ContrastiveLearningCollator(), **kwargs)
+
+
+class ColdItemStartEndToEndDataLoader(BaseDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        self.loader_type = kwargs.get("loader_type", "train")
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn or ColdStartItemEndToEndCollator(self.loader_type), **kwargs)
 
 
 class RLDataLoader(BaseDataLoader):
@@ -708,9 +739,12 @@ class WarmColdEndToEndDataset(MultiModalDataset):
                 train_pos = self.train_user_pos.get(user_id, [])  # Use .get() with default empty list
                 return (user_id, train_pos, self.overall_test_user_pos[user_id])
     
+    def get_train_data_size(self):
+        return self.train_data_size
+    
     def __len__(self):
         if self.dataset_type == "train":
-            return self.train_data_size
+            return self.get_train_data_size()
         elif self.dataset_type == "valid":
             if self.eval_range == "cold":
                 return self.cold_valid_num_users
@@ -879,9 +913,28 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
 class BackBoneBPRDataset(BackboneDataset, ColdItemStartBPRDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class BackBoneWarmColdEndToEndDataset(WarmColdEndToEndDataset, BackboneDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+
+class WarmColdEndToEndForColdItemStartDataset(BackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+    def get_train_sample(self, index):
+        # result tuple: (warm_item_id, side_info)
+        warm_item_id = self.train_item_list[index]
+        side_info = self.get_items_feature_tensor(warm_item_id)[0]
+        return (warm_item_id, side_info)
+
+    def get_train_data_size(self):
+        return len(self.train_item_list)
         
         
-class RLBackBoneWarmColdEndToEndDataset(WarmColdEndToEndDataset, BackboneDataset):
+class RLBackBoneWarmColdEndToEndDataset(BackBoneWarmColdEndToEndDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
         

@@ -22,7 +22,11 @@ from .xing import (
     XINGRLEndToEndDataset,
     XINGRLEndToEndDataLoader,
     XINGEndtoEndSelfContrastDataset,
-    XINGSelfContrastDataLoader
+    XINGSelfContrastDataLoader,
+    XINGWarmColdEndToEndForColdItemStartDataset,
+    XINGWarmColdEndToEndForColdItemStartDataLoader,
+    XINGBackboneEndToEndDataset,
+    XINGBackboneEndToEndDataLoader
 )
 from .citeulike import (
     CiteULikeGraphDataset,
@@ -38,7 +42,11 @@ from .citeulike import (
     CiteULikeRLEndToEndDataset,
     CiteULikeRLEndToEndDataLoader,
     CiteULikeEndtoEndSelfContrastDataset,
-    CiteULikeSelfContrastDataLoader
+    CiteULikeSelfContrastDataLoader,
+    CiteULikeWarmColdEndToEndForColdItemStartDataset,
+    CiteULikeWarmColdEndToEndForColdItemStartDataLoader,
+    CiteULikeBackboneEndToEndDataset,
+    CiteULikeBackboneEndToEndDataLoader
 )
 from .movielens import (
     Movielens20MGraphDataset,
@@ -54,7 +62,11 @@ from .movielens import (
     Movielens20MRLEndToEndDataset,
     Movielens20MRLEndToEndDataLoader,
     Movielens20MEndtoEndSelfContrastDataset,
-    Movielens20MSelfContrastDataLoader
+    Movielens20MSelfContrastDataLoader,
+    Movielens20MWarmColdEndToEndForColdItemStartDataset,
+    Movielens20MWarmColdEndToEndForColdItemStartDataLoader,
+    Movielens20MBackboneEndToEndDataset,
+    Movielens20MBackboneEndToEndDataLoader
 )
 from .vg import (
     VideoGamesGraphDataset,
@@ -70,6 +82,10 @@ from .vg import (
     VideoGamesRLEndToEndDataset,
     VideoGamesRLEndToEndDataLoader,
     VideoGamesEndtoEndSelfContrastDataset,
-    VideoGamesSelfContrastDataLoader
+    VideoGamesSelfContrastDataLoader,
+    VideoGamesWarmColdEndToEndForColdItemStartDataset,
+    VideoGamesWarmColdEndToEndForColdItemStartDataLoader,
+    VideoGamesBackboneEndToEndDataset,
+    VideoGamesBackboneEndToEndDataLoader
 )
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

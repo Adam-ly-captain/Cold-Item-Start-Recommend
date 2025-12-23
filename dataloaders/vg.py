@@ -10,7 +10,10 @@ from .base import (
     RLDataLoader, 
     EndToEndDataLoader, 
     WarmColdEndtoEndSelfContrastDataset, 
-    SelfContrastDataLoader
+    SelfContrastDataLoader,
+    WarmColdEndToEndForColdItemStartDataset,
+    BackBoneWarmColdEndToEndDataset,
+    ColdItemStartEndToEndDataLoader
 )
 
 
@@ -78,6 +81,32 @@ class VideoGamesCFDataset(MultiModalDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
+
+class VideoGamesWarmColdEndToEndForColdItemStartDataset(WarmColdEndToEndForColdItemStartDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class VideoGamesWarmColdEndToEndForColdItemStartDataLoader(ColdItemStartEndToEndDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+
+
+class VideoGamesBackboneEndToEndDataset(BackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)  
+
+
+class VideoGamesBackboneEndToEndDataLoader(BPRDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+        
 
 class VideoGamesRLEndToEndDataset(RLBackBoneWarmColdEndToEndDataset):
     def __init__(self, dataset_type='train', **kwargs):

@@ -10,7 +10,10 @@ from .base import (
     RLDataLoader, 
     EndToEndDataLoader, 
     WarmColdEndtoEndSelfContrastDataset, 
-    SelfContrastDataLoader
+    SelfContrastDataLoader,
+    WarmColdEndToEndForColdItemStartDataset,
+    BackBoneWarmColdEndToEndDataset,
+    ColdItemStartEndToEndDataLoader
 )
 
 
@@ -77,6 +80,32 @@ class CiteULikeCFDataLoader(BPRDataLoader):
 class CiteULikeCFDataset(MultiModalDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class CiteULikeWarmColdEndToEndForColdItemStartDataset(WarmColdEndToEndForColdItemStartDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class CiteULikeWarmColdEndToEndForColdItemStartDataLoader(ColdItemStartEndToEndDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+
+
+class CiteULikeBackboneEndToEndDataset(BackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)  
+
+
+class CiteULikeBackboneEndToEndDataLoader(BPRDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
 
 
 class CiteULikeRLEndToEndDataset(RLBackBoneWarmColdEndToEndDataset):

@@ -10,7 +10,10 @@ from .base import (
     RLDataLoader, 
     EndToEndDataLoader, 
     WarmColdEndtoEndSelfContrastDataset, 
-    SelfContrastDataLoader
+    SelfContrastDataLoader,
+    WarmColdEndToEndForColdItemStartDataset,
+    BackBoneWarmColdEndToEndDataset,
+    ColdItemStartEndToEndDataLoader
 )
 
 
@@ -77,6 +80,32 @@ class Movielens20MCFDataLoader(BPRDataLoader):
 class Movielens20MCFDataset(MultiModalDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class Movielens20MWarmColdEndToEndForColdItemStartDataset(WarmColdEndToEndForColdItemStartDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class Movielens20MWarmColdEndToEndForColdItemStartDataLoader(ColdItemStartEndToEndDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
+
+
+class Movielens20MBackboneEndToEndDataset(BackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)  
+
+
+class Movielens20MBackboneEndToEndDataLoader(BPRDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)
 
 
 class Movielens20MRLEndToEndDataset(RLBackBoneWarmColdEndToEndDataset):

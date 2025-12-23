@@ -62,6 +62,8 @@ class ALDI(ColdItemStartModel):
         - f_U: User embedding mapper (maps teacher user embeddings)
         """
         self.emb_dim = self.all_items_emb.shape[1]
+        self.transformed_layers[-1] = self.emb_dim  # ensure output dim matches emb_dim
+        self.all_items_feature = self.all_feature.to(self.device)
         
         # Item content encoder layers
         self.item_layers = nn.ModuleList()
@@ -163,83 +165,6 @@ class ALDI(ColdItemStartModel):
 
         pos_true_item_emb = true_item_emb[:batch_size]     # [B, D]
         neg_true_item_emb = true_item_emb[batch_size:]     # [B, D]
-
-        # # ===============================
-        # # 2. Frequency weight (TWS)
-        # # ===============================
-        # if self.tws and item_freq is not None:
-        #     # only POS item weight is used (same as TF)
-        #     item_weight = torch.tanh(self.freq_coef_a * item_freq)
-        #     item_weight = torch.clamp(item_weight, max=torch.tanh(
-        #         torch.tensor(self.freq_coef_M, device=device)
-        #     ))
-        #     pos_weight = item_weight[:batch_size]           # [B]
-        # else:
-        #     pos_weight = torch.ones(batch_size, device=device)
-
-        # # ===============================
-        # # 3. Supervised BPR loss
-        # # ===============================
-        # student_pos_logit = torch.sum(map_user_emb * pos_gen_item_emb, dim=1)
-        # student_neg_logit = torch.sum(map_user_emb * neg_gen_item_emb, dim=1)
-        # student_rank_dist = student_pos_logit - student_neg_logit
-
-        # supervised_loss = F.binary_cross_entropy_with_logits(
-        #     student_rank_dist,
-        #     torch.ones_like(student_rank_dist)
-        # )
-
-        # # ===============================
-        # # 4. Ranking Distillation (soft BCE)
-        # # ===============================
-        # teacher_pos_logit = torch.sum(user_emb * pos_true_item_emb, dim=1)
-        # teacher_neg_logit = torch.sum(user_emb * neg_true_item_emb, dim=1)
-        # teacher_rank_dist = teacher_pos_logit - teacher_neg_logit
-
-        # rank_distill_loss = F.binary_cross_entropy_with_logits(
-        #     student_rank_dist,
-        #     torch.sigmoid(teacher_rank_dist),
-        #     reduction="none"
-        # )
-
-        # rank_distill_loss = torch.mean(pos_weight * rank_distill_loss)
-
-        # # ===============================
-        # # 5. Identification Distillation
-        # # ===============================
-        # # student
-        # student_ii = torch.sum(pos_gen_item_emb * pos_gen_item_emb, dim=1)
-        # student_ij = torch.mean(
-        #     torch.matmul(pos_gen_item_emb, neg_gen_item_emb.T),
-        #     dim=1
-        # )
-        # student_iden_dist = student_ii - student_ij
-
-        # # teacher
-        # teacher_ii = torch.sum(pos_true_item_emb * pos_true_item_emb, dim=1)
-        # teacher_ij = torch.mean(
-        #     torch.matmul(pos_true_item_emb, neg_true_item_emb.T),
-        #     dim=1
-        # )
-        # teacher_iden_dist = teacher_ii - teacher_ij
-
-        # iden_distill_loss = F.binary_cross_entropy_with_logits(
-        #     student_iden_dist,
-        #     torch.sigmoid(teacher_iden_dist),
-        #     reduction="none"
-        # )
-
-        # iden_distill_loss = torch.mean(pos_weight * iden_distill_loss)
-
-        # # ===============================
-        # # 6. Logit-level L1 Distillation
-        # # ===============================
-        # emb_distill_loss = torch.mean(
-        #     torch.abs(teacher_pos_logit - student_pos_logit) +
-        #     torch.abs(teacher_neg_logit - student_neg_logit)
-        # )
-        
-        # reg_loss = l2_regularization(model=self)
         
         basic_loss = bpr_criterion(map_user_emb, pos_gen_item_emb, neg_gen_item_emb)
         teacher_pos_score = torch.mul(user_emb, pos_true_item_emb).sum(dim=1)
@@ -270,17 +195,6 @@ class ALDI(ColdItemStartModel):
                                     pos_gen_item_emb, neg_gen_item_emb)
         batch_loss = basic_loss + rating_dist_loss + ranking_dist_loss + iden_dist_loss + reg_loss
 
-        # ===============================
-        # 7. Total Loss
-        # ===============================
-        # total_loss = (
-        #     supervised_loss
-        #     + self.alpha * rank_distill_loss
-        #     + self.beta  * iden_distill_loss
-        #     + self.gamma * emb_distill_loss
-        #     + self.reg * reg_loss
-        # )
-
         return {
             "loss": batch_loss,
             "rank_distill_loss": ranking_dist_loss.detach(),
@@ -302,13 +216,6 @@ class ALDI(ColdItemStartModel):
         with torch.no_grad():
             item_emb = self.encode_item(item_content)
         return item_emb
-    
-    def init_cold_items_feature(self, dataset):
-        """Initialize cold items features from dataset"""
-        self.all_items_feature = self.all_feature.to(self.device)
-        self.cold_items = dataset.cold_item_list
-        self.warm_items = dataset.train_item_list
-        self.eval_warm_items = dataset.warm_item_list
     
     def get_user_item_embedding(self, backbone_user_emb, backbone_item_emb):
         """
@@ -336,7 +243,7 @@ class ALDI(ColdItemStartModel):
             cold_item_emb = self.encode_item(cold_item_content)
             item_emb[self.cold_items] = cold_item_emb
             
-        return mapped_user_emb, item_emb
+        return backbone_user_emb, item_emb
     
     def get_user_cold_item_embedding(self, backbone_user_emb):
         """
@@ -371,9 +278,9 @@ class ALDI(ColdItemStartModel):
         """
         self.eval()
         with torch.no_grad():
-            mapped_user_emb = self.map_user(backbone_user_emb)
+            # mapped_user_emb = self.map_user(backbone_user_emb)
             
             # Warm items use backbone embeddings directly
             warm_item_emb = backbone_item_emb[self.eval_warm_items]
             
-        return mapped_user_emb, warm_item_emb
+        return backbone_user_emb, warm_item_emb

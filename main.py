@@ -59,7 +59,7 @@ if __name__ == "__main__":
         loader_type='train',
         **dataset_config
     )
-    train_loader.log("Training data loader initialized. Number of records: {}".format(len(train_loader.dataset)))
+    train_loader.log("Training data loader initialized.")
     
     if dataset_config.get("valid_dataset", False):
         valid_loader = loader_class(
@@ -72,7 +72,7 @@ if __name__ == "__main__":
             loader_type='valid',
             **dataset_config
         )
-        valid_loader.log("Valid data loader initialized. Number of records: {}".format(len(valid_loader.dataset)))
+        # valid_loader.log("Valid data loader initialized. Number of records: {}".format(len(valid_loader.dataset)))
     else:
         valid_loader = None
         
@@ -86,7 +86,7 @@ if __name__ == "__main__":
         loader_type='test',
         **dataset_config
     )
-    test_loader.log("Test data loader initialized. Number of records: {}".format(len(test_loader.dataset)))
+    test_loader.log("Test data loader initialized.")
         
     # init model instance
     models = []

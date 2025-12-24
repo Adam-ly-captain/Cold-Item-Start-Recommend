@@ -48,7 +48,7 @@ from .citeulike import (
     CiteULikeBackboneEndToEndDataset,
     CiteULikeBackboneEndToEndDataLoader
 )
-from .movielens import (
+from .movielens20m import (
     Movielens20MGraphDataset,
     Movielens20MGraphDataLoader,
     Movielens20MBackboneDataset, 
@@ -87,5 +87,25 @@ from .vg import (
     VideoGamesWarmColdEndToEndForColdItemStartDataLoader,
     VideoGamesBackboneEndToEndDataset,
     VideoGamesBackboneEndToEndDataLoader
+)
+from .movielens1m import (
+    MovieLens1MGraphDataset,
+    MovieLens1MGraphDataLoader,
+    MovieLens1MBackboneDataset, 
+    MovieLens1MBackboneDataLoader, 
+    MovieLens1MBackboneBPRDataset, 
+    MovieLens1MBackboneBPRDataLoader, 
+    MovieLens1MEndToEndDataset, 
+    MovieLens1MEndToEndDataLoader,
+    MovieLens1MCFDataset,
+    MovieLens1MCFDataLoader,
+    MovieLens1MRLEndToEndDataset,
+    MovieLens1MRLEndToEndDataLoader,
+    MovieLens1MEndtoEndSelfContrastDataset,
+    MovieLens1MSelfContrastDataLoader,
+    MovieLens1MWarmColdEndToEndForColdItemStartDataset,
+    MovieLens1MWarmColdEndToEndForColdItemStartDataLoader,
+    MovieLens1MBackboneEndToEndDataset,
+    MovieLens1MBackboneEndToEndDataLoader
 )
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

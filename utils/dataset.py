@@ -1104,18 +1104,18 @@ def build_cold_start_dataset_pipeline(
     parallel_patches=1,
     parallel_cores=4
 ):
-    # # split dataset
-    # print("Splitting dataset into warm and cold subsets...")
-    # split_dataset_to_warm_and_cold_task(
-    #     datadir=datadir,
-    #     dataset=rating_csv,
-    #     cold_object=cold_object,
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     warm_ratio=warm_ratio,
-    #     warm_split=warm_split,
-    #     cold_split=cold_split
-    # )
+    # split dataset
+    print("Splitting dataset into warm and cold subsets...")
+    split_dataset_to_warm_and_cold_task(
+        datadir=datadir,
+        dataset=rating_csv,
+        cold_object=cold_object,
+        user_col=user_col,
+        item_col=item_col,
+        warm_ratio=warm_ratio,
+        warm_split=warm_split,
+        cold_split=cold_split
+    )
 
     # convert csv to line txt to adapt my training architecture
     print("Converting rating CSV files to line TXT files...")
@@ -1139,54 +1139,54 @@ def build_cold_start_dataset_pipeline(
     # #     item_col=item_col
     # # )
     
-    # # build object self contrastive learning data
-    # train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
-    # build_object_self_contrast(
-    #     datadir=datadir,
-    #     target_object="item",
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     train_ratings=train_ratings,
-    #     neg_ratio=neg_ratio,
-    #     patches=1  # not parallel for item self-contrastive
-    # )
+    # build object self contrastive learning data
+    train_ratings = pd.read_csv(os.path.join(datadir, 'warm_emb.csv'))
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="item",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio,
+        patches=1  # not parallel for item self-contrastive
+    )
 
-    # build_object_self_contrast(
-    #     datadir=datadir,
-    #     target_object="user",
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     train_ratings=train_ratings,
-    #     neg_ratio=neg_ratio,
-    #     patches=parallel_patches,
-    #     parallel_cores=parallel_cores
-    # )
+    build_object_self_contrast(
+        datadir=datadir,
+        target_object="user",
+        user_col=user_col,
+        item_col=item_col,
+        train_ratings=train_ratings,
+        neg_ratio=neg_ratio,
+        patches=parallel_patches,
+        parallel_cores=parallel_cores
+    )
     
-    # build_ccfcrec_neg_users(
-    #     datadir=datadir,
-    #     user_col=user_col,
-    #     item_col=item_col,
-    #     train_rating=train_ratings
-    # )
+    build_ccfcrec_neg_users(
+        datadir=datadir,
+        user_col=user_col,
+        item_col=item_col,
+        train_rating=train_ratings
+    )
     
-    # if neg_sample_mode == 'per_rating':
-    #     build_train_neg_samples_for_each_rating(
-    #         datadir=datadir,
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_samples=neg_samples,
-    #         patches=parallel_patches,
-    #         parallel_cores=parallel_cores
-    #     )
-    # else:
-    #     build_train_neg_samples_for_each_user(
-    #         datadir=datadir,
-    #         user_col=user_col,
-    #         item_col=item_col,
-    #         train_ratings=train_ratings,
-    #         neg_samples=neg_samples
-    #     )
+    if neg_sample_mode == 'per_rating':
+        build_train_neg_samples_for_each_rating(
+            datadir=datadir,
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_samples=neg_samples,
+            patches=parallel_patches,
+            parallel_cores=parallel_cores
+        )
+    else:
+        build_train_neg_samples_for_each_user(
+            datadir=datadir,
+            user_col=user_col,
+            item_col=item_col,
+            train_ratings=train_ratings,
+            neg_samples=neg_samples
+        )
     
     if cold_object == "item":
         dataset_info = check_rec_dataset(train_path=f'{datadir}/warm_emb.txt', valid_path=f'{datadir}/cold_item_val.txt', test_path=f'{datadir}/cold_item_test.txt', task='cold-item-start')

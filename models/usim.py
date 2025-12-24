@@ -239,6 +239,7 @@ class USIM(ColdItemStartModel):
         #self.one_hot_matirx = np.eye(self.n_user)
 
         self.buffer_max_len = self.model_config.get("buffer_max_len", 1024)
+        self.sample_buffer_multiple = self.model_config.get("sample_buffer_multiple", 20)
 
         self.transition_rate = self.model_config.get("transition_rate", 0.07)  #CiteULike最好结果 transition_rate:0.07 max_time:7 ml-1m 0.05 15
 
@@ -313,7 +314,7 @@ class USIM(ColdItemStartModel):
 
     def optimize(self, actor_optimizer, critic_optimizer):
         # update critic
-        batch_state, batch_action, batch_reward, batch_next_state, batch_dones, batch_mask = self.buffer.sample(self.buffer_max_len * 20, self.device)
+        batch_state, batch_action, batch_reward, batch_next_state, batch_dones, batch_mask = self.buffer.sample(self.buffer_max_len * self.sample_buffer_multiple, self.device)
         batch_dones = batch_dones.float().unsqueeze(1)
 
         with (torch.no_grad()):

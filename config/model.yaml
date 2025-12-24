@@ -365,6 +365,7 @@ ALDI:
 USIM:
     ## special config - USIM hyperparameters
     buffer_max_len: 1024
+    sample_buffer_multiple: 10
     transition_rate: 0.05
     max_time: 7
     k: 10
@@ -373,9 +374,9 @@ USIM:
     weight: 0.5
     reward_cost: 0.2
     # factor_num: 64  # equal to backbone_emb_dim
-    content_dim: 512
-    mlp_hidden_dim: 256
-    mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_lightgcn_VG_32_2025-12-24_22-49-58_checkpoint.pt
+    content_dim: 200
+    mlp_hidden_dim: 100
+    mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_lightgcn_MovieLens-20M_13_2025-12-25_00-30-43_checkpoint.pt
     
     ## common config
     model_class_name: USIM
@@ -401,8 +402,8 @@ USIM:
 USIM-MLP:
     ## special config - USIM hyperparameters
     dropout_rate: 0.001
-    content_dim: 512
-    mlp_hidden_dim: 256
+    content_dim: 200
+    mlp_hidden_dim: 100
     
     ## common config
     model_class_name: USIMMLP

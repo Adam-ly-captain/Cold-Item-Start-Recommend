@@ -33,7 +33,7 @@ LightGCN:
     trainer_class_name: LightGCNTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 64
+    latent_dim_rec: 128
     lightGCN_n_layers: 3
     dropout: 0
     batch_size: 2048
@@ -58,13 +58,13 @@ SimGCL:
     trainer_class_name: SimGCLTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 64
-    n_layers: 2
-    tau: 0.2  # temperature
+    latent_dim_rec: 128
+    n_layers: 3
+    tau: 0.5  # temperature
     eps: 0.1
-    decay: 1e-4
+    decay: 1e-6
     cl_rate: 0.2
-    l2_lambda: 0.0001
+    l2_lambda: 0.001
     batch_size: 2048
     test_batch_size: 100
     A_split: False
@@ -72,7 +72,7 @@ SimGCL:
     weight_init: xavier_uniform
     learning_rate: 1e-3
     # weight_decay: 0.0001  # add this will result in stopping convergence of lightgcn
-    early_stopping_patience: 10  # set to 0 to disable early stopping
+    early_stopping_patience: 20  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: simgcl
@@ -88,7 +88,7 @@ BPRMF:
     trainer_class_name: BPRMFTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 200
+    latent_dim_rec: 128
     batch_size: 1024
     test_batch_size: 100
     A_split: False

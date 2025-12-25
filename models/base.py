@@ -273,8 +273,10 @@ class CollaborativeFilteringModel(BaseModel):
         user_embedding = getattr(self, "embedding_user", getattr(self, "user_embedding", None))
         item_embedding = getattr(self, "embedding_item", getattr(self, "item_embedding", None))
         if isinstance(user_embedding, nn.Embedding) and isinstance(item_embedding, nn.Embedding):
-            checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
-            checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{str(self.current_epoch)}_{now}_checkpoint.pt"
+            user_emb_dim = user_embedding.weight.data.shape[1]
+            item_emb_dim = item_embedding.weight.data.shape[1]
+            checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{user_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
+            checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{item_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
             
             emb_checkpoint_path = f"{checkpoint_path}/{model_name}/embeddings"
             if os.path.exists(emb_checkpoint_path) is False:

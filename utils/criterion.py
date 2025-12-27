@@ -17,6 +17,8 @@ def get_criterion(criterion_name):
         'uniformity': uniformity,
         'l2': l2_regularization,
         'l2_distance': l2_distance,
+        'info_nce': info_nce,
+        'sim_info_nce': sim_info_nce
     }
 
     criterion_func = criterions.get(criterion_name.lower())
@@ -245,10 +247,23 @@ def wasserstein(mean1, log_v1, mean2, log_v2):
 
 
 def info_nce(view1, view2, temperature):
-    view1, view2 = F.normalize(view1, dim=1), F.normalize(view2, dim=1)
+    num_dims = len(view1.shape)
+    view1, view2 = F.normalize(view1, dim=-1), F.normalize(view2, dim=-1)
     pos_score = (view1 * view2).sum(dim=-1)
     pos_score = torch.exp(pos_score / temperature)
-    ttl_score = torch.matmul(view1, view2.transpose(0, 1))
-    ttl_score = torch.exp(ttl_score / temperature).sum(dim=1)
-    cl_loss = -torch.log(pos_score / ttl_score)
+    ttl_score = torch.matmul(view1, view2.transpose(num_dims - 2, num_dims - 1))
+    ttl_score = torch.exp(ttl_score / temperature).sum(dim=-1)
+    cl_loss   = - torch.log(pos_score / ttl_score)
+    for _ in range(num_dims - 1):
+        cl_loss = cl_loss.mean()
+    return cl_loss
+
+
+def sim_info_nce(user_emb, pos_items_emb, neg_items_emb, temperature):
+    pos_sim = F.normalize((user_emb * pos_items_emb).sum(dim=-1), dim=-1)
+    user_emb_unsqueezed = user_emb.unsqueeze(1)
+    neg_sim = F.normalize((user_emb_unsqueezed * neg_items_emb).sum(dim=-1), dim=-1)
+    pos_scores = torch.exp(pos_sim / temperature)
+    neg_scores = torch.exp(neg_sim / temperature).sum(dim=-1)
+    cl_loss = - torch.log(pos_scores / (pos_scores + neg_scores))
     return torch.mean(cl_loss)

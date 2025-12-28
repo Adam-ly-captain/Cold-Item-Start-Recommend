@@ -1,0 +1,263 @@
+from .base import ColdItemStartModel, MLP, BaseComponent
+from utils.criterion import *
+
+import torch.nn as nn
+import torch
+import math
+import tqdm
+
+
+def linear_beta_schedule(timesteps, start=0.0001, end=0.02):
+    return torch.linspace(start, end, timesteps)
+
+
+class SinusoidalPositionEmbeddings(BaseComponent):
+    def __init__(self, dim):
+        super().__init__()
+        self.dim = dim
+
+    def forward(self, time):
+        device = time.device
+        half_dim = self.dim // 2
+        embeddings = math.log(10000) / (half_dim - 1)
+        embeddings = torch.exp(torch.arange(half_dim, device=device) * -embeddings)
+        embeddings = time[:, None] * embeddings[None, :]
+        embeddings = torch.cat((embeddings.sin(), embeddings.cos()), dim=-1)
+        # TODO: Double check the ordering here
+        return embeddings
+
+
+class TimeEmbedding(BaseComponent):
+    def __init__(self, emb_dim, H):
+        super().__init__()
+        
+        self.emb_dim = emb_dim
+        self.position_encoder = SinusoidalPositionEmbeddings(dim=emb_dim)
+        self.time_linear = nn.Linear(emb_dim, H)
+        self.time_act = nn.ReLU()
+    
+    def forward(self, time):
+        time_emb = self.position_encoder(time)
+        time_emb = self.time_act(self.time_linear(time_emb))
+        return time_emb
+
+
+class UNet(BaseComponent):
+    def __init__(self, in_ch, out_ch):
+        super().__init__()
+        
+    def forward(self):
+        pass
+
+
+class DiffusionBlock(nn.Module):
+    def __init__(self, dim, cond_dim):
+        super().__init__()
+        self.norm = nn.LayerNorm(dim)
+
+        # 修改: 直接融合条件而非FiLM调制
+        self.fc = nn.Sequential(
+            nn.Linear(dim + cond_dim, dim),  # 拼接输入和条件
+            nn.GELU(),
+            nn.Linear(dim, dim),
+        )
+
+    def forward(self, x, cond):
+        h = self.norm(x)
+        # 直接拼接条件信息
+        h = torch.cat([h, cond], dim=-1)
+        return x + self.fc(h)
+
+
+class DiffusionMLP(BaseComponent):
+    def __init__(
+        self,
+        emb_dim,                  # item embedding dim
+        hidden_dim,               # hidden dim
+        time_emb_dim,
+        content_dim,
+        cond_dim=64,
+        num_layers=3,
+    ):
+        super().__init__()
+
+        self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+        self.content_mlp = nn.Linear(content_dim, cond_dim)
+
+        self.input_proj = nn.Linear(emb_dim, hidden_dim)
+
+        self.blocks = nn.ModuleList([
+            DiffusionBlock(hidden_dim, cond_dim)
+            for _ in range(num_layers)
+        ])
+
+        self.output_proj = nn.Linear(hidden_dim, emb_dim)
+
+    def forward(self, x, t, c):
+        # classifier-free guidance friendly
+        if c is None:
+            c = torch.zeros(x.size(0), self.content_mlp.in_features, device=x.device)
+
+        t_emb = self.time_mlp(t)
+        c_emb = self.content_mlp(c)
+
+        cond = t_emb + c_emb   # time + side info jointly condition
+
+        h = self.input_proj(x)
+        for block in self.blocks:
+            h = block(h, cond)
+
+        return self.output_proj(h)
+
+
+class DDPM(ColdItemStartModel):
+    def __init__(
+            self, 
+            model_name="ddpm",
+            dataset_config=None,
+            model_config=None,
+            **kwargs
+        ):
+        super(DDPM, self).__init__(model_name, dataset_config, model_config, **kwargs)
+        
+        self.T = self.model_config.get("time_steps", 1000)
+        self.w = self.model_config.get("w", 0.5)
+        self.mlp_latent_dim = self.model_config.get("mlp_latent_dim", 128)
+        self.time_emb_dim = self.model_config.get("time_emb_dim", 32)
+        self.sample_batch_size = self.model_config.get("sample_batch_size", 128)
+        self.cfg_drop_prob = self.model_config.get("cfg_drop_prob", 0.1)
+            
+    def _build(self):
+        self.backbone_emb_dim = self.all_items_emb.shape[1]
+    
+        # self.betas_square = linear_beta_schedule(timesteps=self.T)
+        # self.alphas_square = 1.0 - self.betas_square
+        # self.alphas_bar = torch.cumprod(torch.sqrt(self.alphas_square), axis=0)
+        # self.betas_bar = torch.sqrt(1.0 - torch.pow(self.alphas_bar, exponent=2))
+        # self.betas = torch.sqrt(self.betas_square)
+        # self.posterior_variance = self.betas_square
+        
+        self.betas = linear_beta_schedule(timesteps=self.T).to(self.device)
+        self.alphas = (1.0 - self.betas).to(self.device)
+        self.alphas_cumprod = torch.cumprod(self.alphas, axis=0).to(self.device)
+        self.alphas_cumprod_prev = F.pad(self.alphas_cumprod[:-1], (1, 0), value=1.0).to(self.device)
+        self.sqrt_recip_alphas = torch.sqrt(1.0 / self.alphas).to(self.device)
+        self.sqrt_alphas_cumprod = torch.sqrt(self.alphas_cumprod).to(self.device)
+        self.sqrt_one_minus_alphas_cumprod = torch.sqrt(1.0 - self.alphas_cumprod).to(self.device)
+        # 修复: 防止除零,对posterior_variance进行数值稳定性处理
+        self.posterior_variance = torch.clamp(
+            self.betas * (1.0 - self.alphas_cumprod_prev) / (1.0 - self.alphas_cumprod),
+            min=1e-20
+        ).to(self.device)
+        
+        self.net = DiffusionMLP(self.backbone_emb_dim, self.mlp_latent_dim, self.time_emb_dim, self.side_info_dim)
+    
+    def get_index_from_list(self, vals, time_step, x_shape):
+        """
+        Returns a specific index t of a passed list of values vals
+        while considering the batch dimension.
+        """
+        batch_size = time_step.shape[0]
+        out = vals.gather(-1, time_step)
+        return out.reshape(batch_size, *((1,) * (len(x_shape) - 1))).to(time_step.device)
+    
+    def denoise_step(self, x, t, item_content):
+        """
+        Calls the model to predict the noise in the image and returns
+        the denoised image.
+        Applies noise to this image, if we are not in the last step yet.
+        """
+        betas_t = self.get_index_from_list(self.betas, t, x.shape)
+        sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x.shape)
+        sqrt_recip_alphas_t = self.get_index_from_list(self.sqrt_recip_alphas, t, x.shape)
+
+        # 修改: 简化CFG,仅在训练时使用dropout,推理时直接使用条件预测
+        if self.training:
+            eps_cond = self.forward(x, t, item_content)
+            eps_uncond = self.forward(x, t, None)
+            eps = eps_uncond + self.w * (eps_cond - eps_uncond)
+        else:
+            # 推理时只用条件预测,速度提升2倍
+            eps = self.forward(x, t, item_content)
+
+        model_mean = sqrt_recip_alphas_t * (x - betas_t * eps / sqrt_one_minus_alphas_cumprod_t)
+        posterior_variance_t = self.get_index_from_list(self.posterior_variance, t, x.shape)
+
+        if t[0].item() == 0:
+            # As pointed out by Luis Pereira (see YouTube comment)
+            # The t's are offset from the t's in the paper
+            return model_mean
+        else:
+            noise = torch.randn_like(x)
+            return model_mean + torch.sqrt(posterior_variance_t) * noise
+    
+    def recon_cold_item_embedding(self):
+        # Generate cold item embeddings
+        for batch_idx in tqdm.tqdm(range(math.ceil(len(self.cold_items) / self.sample_batch_size)), desc="Sampling cold item embeddings"):
+            item_content = self.all_feature[self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]].to(self.device)
+            x = torch.randn(item_content.shape[0], self.backbone_emb_dim).to(self.device)
+            for t_val in reversed(range(0, self.T)):
+                # 修复: 时间步张量需要匹配batch_size
+                t = torch.full((x.shape[0],), t_val, device=self.device, dtype=torch.long)
+                x = self.denoise_step(x, t, item_content)
+            if batch_idx == 0:
+                all_cold_item_embeddings = x
+            else:
+                all_cold_item_embeddings = torch.cat((all_cold_item_embeddings, x), dim=0)
+
+        assert all_cold_item_embeddings.shape[0] == len(self.cold_items), "Sampled cold item embeddings size mismatch!"
+        return all_cold_item_embeddings
+
+    def loss(self, users, pos_items, neg_items):
+        batch_size = users.shape[0]
+        t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
+        x_0 = self.all_items_emb[pos_items]
+        item_content = self.all_feature[pos_items]
+
+        noise = torch.randn_like(x_0).to(self.device)
+        sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x_0.shape)
+        sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x_0.shape)
+        # mean + variance
+        x_noise = sqrt_alphas_cumprod_t.to(self.device) * x_0.to(self.device) + \
+                    sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+
+        mask = torch.rand(batch_size, device=self.device) < self.cfg_drop_prob
+        item_content_cfg = item_content.clone()
+        item_content_cfg[mask] = 0.0   # φ
+        noise_pred = self.forward(x_noise, t, item_content_cfg)
+
+        # 主要loss: 噪声预测MSE
+        noise_loss = mse_cold_items(noise_pred, noise)
+
+        # 新增: X0预测loss,直接优化重建质量
+        # 使用DDPM的x0预测公式: x0_pred = (x_t - sqrt(1-alpha_bar)*eps) / sqrt(alpha_bar)
+        x_0_pred = (x_noise - sqrt_one_minus_alphas_cumprod_t * noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+        recon_loss = nn.functional.mse_loss(x_0_pred, x_0)
+
+        # 新增: 范数对齐loss
+        x_0_norm = torch.norm(x_0, dim=1, keepdim=True)
+        x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True)
+        norm_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm)
+
+        # 组合loss: 主要优化噪声预测,辅助优化重建质量
+        total_loss = noise_loss + 0.1 * recon_loss + 0.05 * norm_loss
+
+        return total_loss
+        
+    def get_user_item_embedding(self):
+        item_embedding_result = self.all_items_emb.detach().clone()
+        recon_embedding = self.recon_cold_item_embedding()
+        
+        item_embedding_result[self.cold_items] = recon_embedding
+        return self.all_users_emb, item_embedding_result
+    
+    def get_user_cold_item_embedding(self):
+        cold_item_embedding = self.recon_cold_item_embedding()
+        return self.all_users_emb, cold_item_embedding
+        
+    def forward(self, x, t, item_content):
+        x = x.to(self.device)
+        t = t.to(self.device)
+        if item_content is not None:
+            item_content = item_content.to(self.device)
+        return self.net(x, t, item_content)

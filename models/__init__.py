@@ -2,7 +2,7 @@ from .lightgcn import LightGCN
 from .simgcl import SimGCL
 from .mf import BPRMF
 
-from .mdcvae import MDCVAE
+from .mdcvae import MDCVAE, MDCVAEv2
 from .gorec import GoRec
 from .cvar import CVAR
 from .cvae import CVAE
@@ -12,3 +12,4 @@ from .ccfcrec import CCFCRec
 from .gar import GAR, GARv2
 from .aldi import ALDI
 from .usim import USIM, USIMMLP
+from .ddpm import DDPM

@@ -165,7 +165,7 @@ CVAE:
     bwc_trainer_class_name: CVAEEndToEndTrainer
     optimizer: adam
     num_epochs: 1000
-    emb_dim: 64  # embedding dimension trained from backbone model
+    # emb_dim: 64  # embedding dimension trained from backbone model
     latent_dim: 128  # latent dimension in CVAE
     batch_size: 2048
     weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
@@ -421,5 +421,89 @@ USIM-MLP:
     pretrained_model: USIM.pt
     warm_backbone: True
     seed: 2024
+    device: cuda
+
+
+MDCVAE:
+    ## special config
+    req_latent_dim: 128
+    content_latent_dim: 128
+    embedding_drop_prob: 0.3
+    argument_num_samples: 2
+    sim_weight: 0.5
+    emb_dim: 128
+    neg_k: 128
+    tau: 0.1
+
+    model_class_name: MDCVAE
+    trainer_class_name: MDCVAETrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 0.0001
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: cvae.pt
+    warm_backbone: False  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+MDCVAEv2:
+    ## special config
+    content_latent_dim: 128
+    weight_reparameters_logvar: 1e-4
+    kl_loss_weight: 0.1
+    ss_loss_weight: 0.5
+
+    model_class_name: MDCVAEv2
+    trainer_class_name: MDCVAEv2EndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 0.0001
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: cvae.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+DDPM:
+    ## special config
+    time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+    mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+    time_emb_dim: 64  # 从32增加到64
+    w: 0.0  # 推理时不用CFG,设为0
+    sample_batch_size: 256  # 从128增加到256,加快采样
+    cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+
+    model_class_name: DDPM
+    trainer_class_name: DDPMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 3
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
     device: cuda
 

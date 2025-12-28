@@ -796,6 +796,7 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
 class WarmColdEndToEndBackboneTrainer(WarmColdEndToEndTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(WarmColdEndToEndBackboneTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        self.cold_rec_model = rec_models[0]
     
     def build_model(self):
         self.get_backbone_pretrained_users_and_items_embedding()

@@ -163,6 +163,9 @@ class SimGCL(CollaborativeFilteringModel):
         batch_loss = rec_loss + cl_loss
 
         return batch_loss, rec_loss, cl_loss
+
+    def get_user_and_item_embedding(self):
+        return self.forward()
     
     def forward(self, perturbed=False):
         user_all_embeddings, item_all_embeddings, _, _ = self.compute(perturbed=perturbed)

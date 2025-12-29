@@ -88,8 +88,9 @@ class BaseModel(nn.Module):
         self.device = model_config.get("device", "cpu")
         
         self.args = kwargs
+        self.task = self.args.get("task")
         self.model_name = model_name
-        self.dataset_name = self.args['dataset']
+        self.dataset_name = self.args["dataset"]
         self.current_epoch = 0
     
     def _init_weight(self, mean=0, std=0.1, method="xavier_uniform"):
@@ -270,11 +271,19 @@ class CollaborativeFilteringModel(BaseModel):
         torch.save(self.state_dict(), model_full_path)
         self.log(f"Model saved to {model_full_path}")
         
-        user_embedding = getattr(self, "embedding_user", getattr(self, "user_embedding", None))
-        item_embedding = getattr(self, "embedding_item", getattr(self, "item_embedding", None))
-        if isinstance(user_embedding, nn.Embedding) and isinstance(item_embedding, nn.Embedding):
-            user_emb_dim = user_embedding.weight.data.shape[1]
-            item_emb_dim = item_embedding.weight.data.shape[1]
+        if "graph" in self.task:  # e.g. cf_graph task
+            # invoke `get_user_and_item_embedding` method to get user and item embedding
+            user_embedding, item_embedding = self.get_user_and_item_embedding()
+        else:  # e.g. BPRMF
+            user_embedding = getattr(self, "embedding_user", getattr(self, "user_embedding", None))
+            item_embedding = getattr(self, "embedding_item", getattr(self, "item_embedding", None))
+        if (isinstance(user_embedding, nn.Embedding) and isinstance(item_embedding, nn.Embedding)) or (isinstance(user_embedding, torch.Tensor) and isinstance(item_embedding, torch.Tensor)):
+            if isinstance(user_embedding, torch.Tensor):
+                user_emb_dim = user_embedding.shape[1]
+                item_emb_dim = item_embedding.shape[1]
+            else:
+                user_emb_dim = user_embedding.weight.data.shape[1]
+                item_emb_dim = item_embedding.weight.data.shape[1]
             checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{user_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
             checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{item_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
             
@@ -285,12 +294,18 @@ class CollaborativeFilteringModel(BaseModel):
             # clear old user and item embedding checkpoints
             self.clear_old_checkpoints(emb_checkpoint_path, model_name)
             # Save user embedding
-            torch.save(user_embedding.weight.data, full_path)
+            if isinstance(user_embedding, torch.Tensor):
+                torch.save(user_embedding, full_path)
+            else:
+                torch.save(user_embedding.weight.data, full_path)
             self.log(f"User embedding saved to {full_path}")
             
             full_path = os.path.join(emb_checkpoint_path, checkpoint_item_emb_file_name)
             # Save item embedding
-            torch.save(item_embedding.weight.data, full_path)
+            if isinstance(item_embedding, torch.Tensor):
+                torch.save(item_embedding, full_path)
+            else:
+                torch.save(item_embedding.weight.data, full_path)
             self.log(f"Item embedding saved to {full_path}")
             
         return model_full_path

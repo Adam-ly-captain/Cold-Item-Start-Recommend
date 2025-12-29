@@ -33,7 +33,7 @@ LightGCN:
     trainer_class_name: LightGCNTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 128
+    latent_dim_rec: 64
     lightGCN_n_layers: 3
     dropout: 0
     batch_size: 2048
@@ -48,7 +48,7 @@ LightGCN:
     early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
-    pretrained_model: lightgcn_XING_48_2025-12-14_09-27-44_checkpoint.pt
+    pretrained_model: LightGCN_VG_168_2025-12-21_12-54-36_checkpoint.pt
     seed: 2020
     device: cuda
 
@@ -482,12 +482,53 @@ MDCVAEv2:
 
 DDPM:
     ## special config
-    time_steps: 100  # 从2000降到100,减少误差累积和推理时间
-    mlp_latent_dim: 256  # 从128增加到256,提升表达能力
-    time_emb_dim: 64  # 从32增加到64
-    w: 0.0  # 推理时不用CFG,设为0
-    sample_batch_size: 256  # 从128增加到256,加快采样
-    cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+    CiteULike:
+        time_steps: 120  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+
+    XING:
+        time_steps: 200  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 3
+        cond_dim: 64  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+
+    VG:
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+
+    MovieLens-1M:
+        time_steps: 120  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 3
+        cond_dim: 64  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
 
     model_class_name: DDPM
     trainer_class_name: DDPMEndToEndTrainer
@@ -499,8 +540,8 @@ DDPM:
     weight_init_std: 0.01
     learning_rate: 1e-3
     # weight_decay: 1e-6
-    early_stopping_patience: 10  # set to 0 to disable early stopping
-    eval_interval: 3
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: ddpm.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings

@@ -50,7 +50,7 @@ class UNet(BaseComponent):
         pass
 
 
-class DiffusionBlock(nn.Module):
+class DiffusionBlock(nn.Module):  # Residual Block
     def __init__(self, dim, cond_dim):
         super().__init__()
         self.norm = nn.LayerNorm(dim)
@@ -123,9 +123,17 @@ class DDPM(ColdItemStartModel):
         self.T = self.model_config.get("time_steps", 1000)
         self.w = self.model_config.get("w", 0.5)
         self.mlp_latent_dim = self.model_config.get("mlp_latent_dim", 128)
-        self.time_emb_dim = self.model_config.get("time_emb_dim", 32)
+        self.time_emb_dim   = self.model_config.get("time_emb_dim", 32)
         self.sample_batch_size = self.model_config.get("sample_batch_size", 128)
-        self.cfg_drop_prob = self.model_config.get("cfg_drop_prob", 0.1)
+        self.cfg_drop_prob  = self.model_config.get("cfg_drop_prob", 0.1)
+        self.num_mlp_layers = self.model_config.get("num_mlp_layers", 3)
+        self.cond_dim       = self.model_config.get("cond_dim", 64)
+        self.recon_loss_weight = float(self.model_config.get("recon_loss_weight", 0.1))
+        self.norm_loss_weight  = float(self.model_config.get("norm_loss_weight", 0.05))
+        self.ss_loss_weight    = float(self.model_config.get("ss_loss_weight", 0.1))
+        self.l2_reg_weight     = float(self.model_config.get("l2_reg_weight", 1e-5))
+        self.cf_tau            = float(self.model_config.get("cf_tau", 0.5))
+        self.cf_nce_weight     = float(self.model_config.get("cf_nce_weight", 1.0))
             
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
@@ -150,7 +158,14 @@ class DDPM(ColdItemStartModel):
             min=1e-20
         ).to(self.device)
         
-        self.net = DiffusionMLP(self.backbone_emb_dim, self.mlp_latent_dim, self.time_emb_dim, self.side_info_dim)
+        self.net = DiffusionMLP(
+            emb_dim=self.backbone_emb_dim, 
+            hidden_dim=self.mlp_latent_dim, 
+            time_emb_dim=self.time_emb_dim, 
+            content_dim=self.side_info_dim, 
+            cond_dim=self.cond_dim, 
+            num_layers=self.num_mlp_layers
+        )
     
     def get_index_from_list(self, vals, time_step, x_shape):
         """
@@ -171,15 +186,12 @@ class DDPM(ColdItemStartModel):
         sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x.shape)
         sqrt_recip_alphas_t = self.get_index_from_list(self.sqrt_recip_alphas, t, x.shape)
 
-        # 修改: 简化CFG,仅在训练时使用dropout,推理时直接使用条件预测
-        if self.training:
-            eps_cond = self.forward(x, t, item_content)
-            eps_uncond = self.forward(x, t, None)
-            eps = eps_uncond + self.w * (eps_cond - eps_uncond)
-        else:
-            # 推理时只用条件预测,速度提升2倍
-            eps = self.forward(x, t, item_content)
-
+        # CFG
+        # eps_cond = self.forward(x, t, item_content)
+        # eps_uncond = self.forward(x, t, None)
+        # eps = eps_uncond + self.w * (eps_cond - eps_uncond)
+        
+        eps = self.forward(x, t, item_content)
         model_mean = sqrt_recip_alphas_t * (x - betas_t * eps / sqrt_one_minus_alphas_cumprod_t)
         posterior_variance_t = self.get_index_from_list(self.posterior_variance, t, x.shape)
 
@@ -197,7 +209,6 @@ class DDPM(ColdItemStartModel):
             item_content = self.all_feature[self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]].to(self.device)
             x = torch.randn(item_content.shape[0], self.backbone_emb_dim).to(self.device)
             for t_val in reversed(range(0, self.T)):
-                # 修复: 时间步张量需要匹配batch_size
                 t = torch.full((x.shape[0],), t_val, device=self.device, dtype=torch.long)
                 x = self.denoise_step(x, t, item_content)
             if batch_idx == 0:
@@ -210,9 +221,12 @@ class DDPM(ColdItemStartModel):
 
     def loss(self, users, pos_items, neg_items):
         batch_size = users.shape[0]
+        user_embedding = self.all_users_emb[users]
         t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
         x_0 = self.all_items_emb[pos_items]
+        neg_x_0 = self.all_items_emb[neg_items]
         item_content = self.all_feature[pos_items]
+        neg_item_content = self.all_feature[neg_items]
 
         noise = torch.randn_like(x_0).to(self.device)
         sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x_0.shape)
@@ -223,26 +237,60 @@ class DDPM(ColdItemStartModel):
 
         mask = torch.rand(batch_size, device=self.device) < self.cfg_drop_prob
         item_content_cfg = item_content.clone()
-        item_content_cfg[mask] = 0.0   # φ
+        item_content_cfg[mask] = 0.0  # φ
         noise_pred = self.forward(x_noise, t, item_content_cfg)
 
-        # 主要loss: 噪声预测MSE
+        #### loss calculation ####
+        loss_dict = dict()
+        
+        # official loss
         noise_loss = mse_cold_items(noise_pred, noise)
+        loss_dict["noise_loss"] = noise_loss
+        total_loss = noise_loss
 
-        # 新增: X0预测loss,直接优化重建质量
+        # prediction loss, improve inference quality directly
         # 使用DDPM的x0预测公式: x0_pred = (x_t - sqrt(1-alpha_bar)*eps) / sqrt(alpha_bar)
-        x_0_pred = (x_noise - sqrt_one_minus_alphas_cumprod_t * noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
-        recon_loss = nn.functional.mse_loss(x_0_pred, x_0)
+        x_0_pred = (x_noise - sqrt_one_minus_alphas_cumprod_t * noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)  # avoid div by zero
+        if self.recon_loss_weight > 0:
+            recon_loss = nn.functional.mse_loss(x_0_pred, x_0) * self.recon_loss_weight
+            loss_dict["recon_loss"] = recon_loss
+            total_loss += recon_loss
 
-        # 新增: 范数对齐loss
-        x_0_norm = torch.norm(x_0, dim=1, keepdim=True)
-        x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True)
-        norm_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm)
+        # norm alignment loss, instead of l2 norm
+        if self.norm_loss_weight > 0:
+            x_0_norm = torch.norm(x_0, dim=1, keepdim=True)
+            x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True)
+            norm_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm) * self.norm_loss_weight
+            loss_dict["norm_loss"] = norm_loss
+            total_loss += norm_loss
 
-        # 组合loss: 主要优化噪声预测,辅助优化重建质量
-        total_loss = noise_loss + 0.1 * recon_loss + 0.05 * norm_loss
+        # score similarity
+        if self.ss_loss_weight > 0:
+            true_pos_scores = torch.matmul(user_embedding, x_0.T)
+            gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+            ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+            loss_dict["ss_loss"] = ss_loss
+            total_loss += ss_loss
 
-        return total_loss
+        # embedding l2 regularization
+        if self.l2_reg_weight > 0:
+            l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+            loss_dict["l2_loss"] = l2_loss
+            total_loss += l2_loss
+        
+        # CF signal
+        if self.cf_tau > 0 and self.cf_nce_weight > 0:
+            ## need 24GB GPU memory
+            # neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+            #             sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+            # neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
+            # cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_noise_pred, self.cf_tau) * self.cf_nce_weight
+            cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+            loss_dict["cf_nce_loss"] = cf_nce_loss
+            total_loss += cf_nce_loss
+
+        loss_dict["loss"] = total_loss
+        return loss_dict
         
     def get_user_item_embedding(self):
         item_embedding_result = self.all_items_emb.detach().clone()

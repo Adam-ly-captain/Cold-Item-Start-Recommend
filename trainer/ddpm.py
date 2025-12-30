@@ -38,6 +38,6 @@ class DDPMEndToEndTrainer(WarmColdEndToEndBackboneTrainer):
         """
         if len(neg_items.shape) == 1:
             neg_items = neg_items.unsqueeze(1)
-        loss = self.cold_rec_model.loss(users, pos_items, neg_items)
+        loss_dict = self.cold_rec_model.loss(users, pos_items, neg_items)
 
-        return loss
+        return loss_dict

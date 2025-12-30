@@ -486,13 +486,17 @@ DDPM:
         time_steps: 120  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
         time_emb_dim: 64  # 从32增加到64
-        w: 0.0  # 推理时不用CFG,设为0
-        sample_batch_size: 256  # 从128增加到256,加快采样
-        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        w: 0.0 
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
         num_mlp_layers: 4
         cond_dim: 128  # condition embedding dimension
         recon_loss_weight: 0.5
-        norm_loss_weight: 0.05
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.1
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 1
 
     XING:
         time_steps: 200  # 从2000降到100,减少误差累积和推理时间
@@ -502,11 +506,31 @@ DDPM:
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
         num_mlp_layers: 3
-        cond_dim: 64  # condition embedding dimension
+        cond_dim: 128  # condition embedding dimension
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
-
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 0.0
+        cf_nce_weight: 0.0
+        
     VG:
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 128  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 256  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.5
+        l2_reg_weight: 0.0
+        cf_tau: 0.0
+        cf_nce_weight: 0.0
+
+    MovieLens-1M:
         time_steps: 300  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
         time_emb_dim: 64  # 从32增加到64
@@ -517,18 +541,10 @@ DDPM:
         cond_dim: 128  # condition embedding dimension
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
-
-    MovieLens-1M:
-        time_steps: 120  # 从2000降到100,减少误差累积和推理时间
-        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
-        time_emb_dim: 64  # 从32增加到64
-        w: 0.0  # 推理时不用CFG,设为0
-        sample_batch_size: 256  # 从128增加到256,加快采样
-        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
-        num_mlp_layers: 3
-        cond_dim: 64  # condition embedding dimension
-        recon_loss_weight: 0.5
-        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 0.0
+        cf_nce_weight: 0.0
 
     model_class_name: DDPM
     trainer_class_name: DDPMEndToEndTrainer

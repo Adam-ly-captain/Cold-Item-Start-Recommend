@@ -42,29 +42,127 @@ class TimeEmbedding(BaseComponent):
         return time_emb
 
 
-class UNet(BaseComponent):
-    def __init__(self, in_ch, out_ch):
+class UNetBlock(BaseComponent):
+    def __init__(self, dim, cond_dim):
         super().__init__()
-        
-    def forward(self):
-        pass
+        self.net = nn.Sequential(
+            nn.Linear(dim + cond_dim, dim),
+            nn.GELU(),
+            nn.Linear(dim, dim),
+        )
+
+    def forward(self, x, cond):
+        h = torch.cat([x, cond], dim=-1)
+        return x + self.net(h)
+
+
+class UNet(BaseComponent):
+    def __init__(
+        self,
+        emb_dim=128,
+        dims=(64, 128, 256),
+        time_emb_dim=128,
+        side_dim=64,
+    ):
+        super().__init__()
+
+        cond_dim = dims[-1]
+
+        # input projection
+        self.input_proj = nn.Linear(emb_dim, dims[0])
+
+        # condition
+        self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+        self.content_mlp = nn.Linear(side_dim, cond_dim)
+
+        # down path
+        self.downs = nn.ModuleList()
+        for i in range(len(dims) - 1):
+            self.downs.append(nn.Linear(dims[i], dims[i + 1]))
+            self.downs.append(UNetBlock(dims[i + 1], cond_dim))
+
+        # middle
+        self.mid = UNetBlock(dims[-1], cond_dim)
+
+        # up path
+        self.ups = nn.ModuleList()
+        for i in reversed(range(len(dims) - 1)):
+            self.ups.append(nn.Linear(dims[i + 1], dims[i]))
+            self.ups.append(UNetBlock(dims[i], cond_dim))
+
+        # output projection
+        self.output_proj = nn.Linear(dims[0], emb_dim)
+
+    def forward(self, x, t, c):
+        h = self.input_proj(x)
+
+        cond = self.time_mlp(t) + self.content_mlp(c)
+
+        residuals = []
+        for layer in self.downs:
+            h = layer(h, cond) if isinstance(layer, UNetBlock) else layer(h)
+            if isinstance(layer, UNetBlock):
+                residuals.append(h)
+
+        h = self.mid(h, cond)
+
+        for layer in self.ups:
+            if isinstance(layer, nn.Linear):
+                h_res = residuals.pop()
+                h = h + h_res
+                h = layer(h)
+            else:
+                h = layer(h, cond)
+
+        return self.output_proj(h)
+    
+    
+# FiLM Residual Block, damaged performance severely
+class DiffusionFiLMBlock(nn.Module):
+    def __init__(self, dim, cond_dim):
+        super().__init__()
+
+        self.norm = nn.BatchNorm1d(dim)
+
+        # condition → (gamma, beta)
+        self.film = nn.Sequential(
+            nn.Linear(cond_dim, dim * 2),
+        )
+
+        # 主变换
+        self.fc = nn.Sequential(
+            nn.GELU(),
+            nn.Linear(dim, dim),
+        )
+
+        # zero-init gamma for stability (very important in diffusion)
+        nn.init.zeros_(self.film[0].weight)
+        nn.init.zeros_(self.film[0].bias)
+
+    def forward(self, x, cond):
+        h = self.norm(x)
+
+        gamma, beta = self.film(cond).chunk(2, dim=-1)
+        h = h * (1 + gamma) + beta
+
+        h = self.fc(h)
+        return x + h
 
 
 class DiffusionBlock(nn.Module):  # Residual Block
     def __init__(self, dim, cond_dim):
         super().__init__()
-        self.norm = nn.LayerNorm(dim)
+        self.norm = nn.LayerNorm(dim)  # better than BatchNorm
 
-        # 修改: 直接融合条件而非FiLM调制
+        # not FiLM
         self.fc = nn.Sequential(
-            nn.Linear(dim + cond_dim, dim),  # 拼接输入和条件
+            nn.Linear(dim + cond_dim, dim),
             nn.GELU(),
             nn.Linear(dim, dim),
         )
 
     def forward(self, x, cond):
         h = self.norm(x)
-        # 直接拼接条件信息
         h = torch.cat([h, cond], dim=-1)
         return x + self.fc(h)
 
@@ -101,7 +199,9 @@ class DiffusionMLP(BaseComponent):
         t_emb = self.time_mlp(t)
         c_emb = self.content_mlp(c)
 
-        cond = t_emb + c_emb   # time + side info jointly condition
+        cond = t_emb + c_emb   # time + side info jointly condition, best performance
+        # cond = torch.cat([t_emb, c_emb], dim=-1)  # concatenate time and side info as condition
+        # cond = t_emb * c_emb  # element-wise product as condition
 
         h = self.input_proj(x)
         for block in self.blocks:
@@ -152,11 +252,18 @@ class DDPM(ColdItemStartModel):
         self.sqrt_recip_alphas = torch.sqrt(1.0 / self.alphas).to(self.device)
         self.sqrt_alphas_cumprod = torch.sqrt(self.alphas_cumprod).to(self.device)
         self.sqrt_one_minus_alphas_cumprod = torch.sqrt(1.0 - self.alphas_cumprod).to(self.device)
-        # 修复: 防止除零,对posterior_variance进行数值稳定性处理
+        # 防止除零,对posterior_variance进行数值稳定性处理
         self.posterior_variance = torch.clamp(
             self.betas * (1.0 - self.alphas_cumprod_prev) / (1.0 - self.alphas_cumprod),
             min=1e-20
         ).to(self.device)
+        
+        # self.net = UNet(
+        #     emb_dim=self.backbone_emb_dim,
+        #     dims=[64, 128, 256],
+        #     time_emb_dim=self.time_emb_dim,
+        #     side_dim=self.side_info_dim,
+        # )
         
         self.net = DiffusionMLP(
             emb_dim=self.backbone_emb_dim, 
@@ -166,6 +273,7 @@ class DDPM(ColdItemStartModel):
             cond_dim=self.cond_dim, 
             num_layers=self.num_mlp_layers
         )
+
     
     def get_index_from_list(self, vals, time_step, x_shape):
         """
@@ -280,7 +388,7 @@ class DDPM(ColdItemStartModel):
         
         # CF signal
         if self.cf_tau > 0 and self.cf_nce_weight > 0:
-            ## need 24GB GPU memory
+            ## !!! OOM
             # neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
             #             sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
             # neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)

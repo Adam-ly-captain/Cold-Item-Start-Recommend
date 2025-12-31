@@ -554,7 +554,8 @@ class ColdItemStartTrainer(RankingRecommendTrainer):
     def save_best_metrics(self, metrics, mode='valid', log_file_name=None):
         backbone_name = self.cold_rec_model.backbone_name if hasattr(self.cold_rec_model, 'backbone_name') else ""
         if backbone_name:
-            log_file_name = f"{self.args.get('model')}_{backbone_name}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+            backbone_emb_dim = self.train_loader.dataset.all_item_embedding.shape[1]
+            log_file_name = f"{self.args.get('model')}_{backbone_name}_{backbone_emb_dim}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
         else:
             log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
         return super().save_best_metrics(metrics, mode, log_file_name)
@@ -573,6 +574,14 @@ class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
         self.rec_model.load_user_item_backbone_embedding(self.train_loader.dataset)
 
+    def save_best_metrics(self, metrics, mode='valid', log_file_name=None):
+        backbone_name = self.cold_rec_model.backbone_name if hasattr(self.cold_rec_model, 'backbone_name') else ""
+        if backbone_name:
+            backbone_emb_dim = self.all_users_emb.shape[1]
+            log_file_name = f"{self.args.get('model')}_{backbone_name}_{backbone_emb_dim}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        else:
+            log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        return super().save_best_metrics(metrics, mode, log_file_name)
 
 class ColdItemStartBPRTrainer(ColdItemStartTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
@@ -806,6 +815,33 @@ class WarmColdEndToEndBackboneTrainer(WarmColdEndToEndTrainer):
         self.all_users_emb = self.train_loader.dataset.all_user_embedding
         self.all_items_emb = self.train_loader.dataset.all_item_embedding
         self.rec_model.load_user_item_backbone_embedding(self.train_loader.dataset)
+
+    def save_best_metrics(self, metrics, mode="valid", log_file_name=None):
+        dic_path = f"./results/metrics/{self.args.get('model')}"
+        if not os.path.exists(dic_path):
+            os.makedirs(dic_path, exist_ok=True)
+        
+        # tensorboard log
+        if self.args["tensorboard"]:
+            for eval_range in self.eval_ranges:
+                _metrics = metrics.get(eval_range)
+                for metric in self.rec_metrics.metrics_name:
+                    for i, k in enumerate(self.rec_metrics.topk):
+                        self.writer.add_scalar(f'{mode}/top-{k}-{metric}', _metrics[metric][i], self.models[0].current_epoch)
+        
+        # local file log
+        backbone_name = self.cold_rec_model.backbone_name if hasattr(self.cold_rec_model, 'backbone_name') else ""
+        if backbone_name:
+            backbone_emb_dim = self.all_items_emb.shape[1]
+            log_file_name = f"{self.args.get('model')}_{backbone_name}_{backbone_emb_dim}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        else:
+            log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        with open(f"{dic_path}/{log_file_name}", 'a') as f:
+            for eval_range in self.eval_ranges:
+                _metrics = metrics.get(eval_range)
+                for i, k in enumerate(self.rec_metrics.topk):
+                    now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                    f.write(f"{now} - [Epoch {self.models[0].current_epoch} ({eval_range}) Results @ Top-{k}] : Precision: {_metrics['precision'][i]:.4f}, Recall: {_metrics['recall'][i]:.4f}, NDCG: {_metrics['ndcg'][i]:.4f}, MRR: {_metrics['mrr'][i]:.4f}, HR: {_metrics['hr'][i]:.4f}\n")
 
 
 class WarmColdEndToEndBackboneForColdItemStartTrainer(WarmColdEndToEndBackboneTrainer):

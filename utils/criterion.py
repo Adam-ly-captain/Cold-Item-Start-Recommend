@@ -260,9 +260,12 @@ def info_nce(view1, view2, temperature):
 
 
 def sim_info_nce(user_emb, pos_items_emb, neg_items_emb, temperature):
-    pos_sim = F.normalize((user_emb * pos_items_emb).sum(dim=-1), dim=-1)
-    user_emb_unsqueezed = user_emb.unsqueeze(1)
-    neg_sim = F.normalize((user_emb_unsqueezed * neg_items_emb).sum(dim=-1), dim=-1)
+    user_emb_norm = F.normalize(user_emb, dim=-1)
+    pos_items_emb_norm = F.normalize(pos_items_emb, dim=-1)
+    neg_items_emb_norm = F.normalize(neg_items_emb, dim=-1)
+    pos_sim = (user_emb_norm * pos_items_emb_norm).sum(dim=-1)
+    user_emb_unsqueezed = user_emb_norm.unsqueeze(1)
+    neg_sim = (user_emb_unsqueezed * neg_items_emb_norm).sum(dim=-1)
     pos_scores = torch.exp(pos_sim / temperature)
     neg_scores = torch.exp(neg_sim / temperature).sum(dim=-1)
     cl_loss = - torch.log(pos_scores / (pos_scores + neg_scores))

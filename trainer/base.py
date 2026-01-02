@@ -681,7 +681,7 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                         for i, k in enumerate(self.rec_metrics.topk):
                             self.writer.add_scalar(f'{mode}/{eval_range}-top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
             
-            if "bwc" in self.args["task"]:
+            if "bwc" in self.args["task"] or "rl" in self.args["task"]:
                 metrics = metrics_dict.get("cold")  # use cold mode to early stopping
             else:
                 metrics = metrics_dict.get("overall")  # use overall mode to early stopping

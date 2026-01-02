@@ -198,15 +198,26 @@ class BaseModel(nn.Module):
         self.log(f"Model saved to {full_path}")
         
         return full_path
-
-    def clear_old_checkpoints(self, checkpoint_path, model_name, keep_last=2):
+    
+    def get_clear_checkpoint_file_dict(self, checkpoint_path, model_name, mode="model", embedding_dim=None):
         file_dict = {}
         for file in os.listdir(checkpoint_path):
-            if file.startswith(f"{model_name}_{self.dataset_name}_") and file.endswith("_checkpoint.pt"):
-                epoch = int(file.split("_")[-4])
-                if epoch not in file_dict:
-                    file_dict[epoch] = []
-                file_dict[epoch].append(file)
+            if mode == "model":
+                if file.startswith(f"{model_name}_{self.dataset_name}_") and file.endswith("_checkpoint.pt"):
+                    epoch = int(file.split("_")[-4])
+                    if epoch not in file_dict:
+                        file_dict[epoch] = []
+                    file_dict[epoch].append(file)
+            elif mode == "embedding" and embedding_dim is not None:
+                if file.startswith(f"{model_name}_{self.dataset_name}_") and (f"_embedding_{embedding_dim}_" in file) and file.endswith("_checkpoint.pt"):
+                    epoch = int(file.split("_")[-4])
+                    if epoch not in file_dict:
+                        file_dict[epoch] = []
+                    file_dict[epoch].append(file)
+        return file_dict
+
+    def clear_old_checkpoints(self, checkpoint_path, model_name, keep_last=2, mode="model", embedding_dim=None):
+        file_dict = self.get_clear_checkpoint_file_dict(checkpoint_path, model_name, mode=mode, embedding_dim=embedding_dim)
                 
         if len(file_dict) > keep_last:
             # need to remove old checkpoints
@@ -284,16 +295,17 @@ class CollaborativeFilteringModel(BaseModel):
             else:
                 user_emb_dim = user_embedding.weight.data.shape[1]
                 item_emb_dim = item_embedding.weight.data.shape[1]
+            assert user_emb_dim == item_emb_dim, "User embedding dimension must be equal to item embedding dimension."
             checkpoint_user_emb_file_name = f"{model_name}_{self.dataset_name}_user_embedding_{user_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
             checkpoint_item_emb_file_name = f"{model_name}_{self.dataset_name}_item_embedding_{item_emb_dim}_{str(self.current_epoch)}_{now}_checkpoint.pt"
             
             emb_checkpoint_path = f"{checkpoint_path}/{model_name}/embeddings"
             if os.path.exists(emb_checkpoint_path) is False:
                 os.makedirs(emb_checkpoint_path, exist_ok=True)
-            full_path = os.path.join(emb_checkpoint_path, checkpoint_user_emb_file_name)
             # clear old user and item embedding checkpoints
-            self.clear_old_checkpoints(emb_checkpoint_path, model_name)
+            self.clear_old_checkpoints(emb_checkpoint_path, model_name, mode="embedding", embedding_dim=user_emb_dim)
             # Save user embedding
+            full_path = os.path.join(emb_checkpoint_path, checkpoint_user_emb_file_name)
             if isinstance(user_embedding, torch.Tensor):
                 torch.save(user_embedding, full_path)
             else:

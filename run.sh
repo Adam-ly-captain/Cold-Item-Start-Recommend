@@ -25,7 +25,7 @@ python main.py --model LightGCN --dataset XING --task cf_graph --mode train --te
 python main.py --model LightGCN --dataset CiteULike --task cf_graph --mode train --tensorboard
 python main.py --model LightGCN --dataset MovieLens-1M --task cf_graph --mode train --tensorboard --pretrained
 python main.py --model LightGCN --dataset MovieLens-20M --task cf_graph --mode train --tensorboard
-python main.py --model LightGCN --dataset VG --task cf_graph --mode train --tensorboard
+python main.py --model LightGCN --dataset VG --task cf_graph --mode train --tensorboard --pretrained
 
 
 # --------------------------- run SimGCL --------------------------------
@@ -39,17 +39,26 @@ python main.py --model SimGCL --dataset VG --task cf_graph --mode train --tensor
 
 
 ## ---------------------- cold item start task -------------------------
+# --------------------------- run Random --------------------------------
+python main.py --model Random --dataset XING --task bwc --mode train
+python main.py --model Random --dataset CiteULike --task bwc --mode train
+python main.py --model Random --dataset MovieLens-1M --task bwc --mode train
+python main.py --model Random --dataset VG --task bwc --mode train
+
+
 # --------------------------- run GoRec --------------------------------
 python main.py --model GoRec --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model GoRec --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 python main.py --model GoRec --dataset CiteULike --task bwc --mode train --tensorboard
+python main.py --model GoRec --dataset MovieLens-1M --task bwc --mode train --tensorboard
 
 # --------------------------- run CVAR --------------------------------
 python main.py --model CVAR --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model CVAR --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 python main.py --model CVAR --dataset CiteULike --task bwc --mode train --tensorboard
+python main.py --model CVAR --dataset MovieLens-1M --task bwc --mode train --tensorboard
 
 
 # --------------------------- run CVAE --------------------------------
@@ -57,6 +66,8 @@ python main.py --model CVAE --dataset baby --task cold_item_start --mode train -
 python main.py --model CVAE --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 python main.py --model CVAE --dataset CiteULike --task bwc --mode train --tensorboard
+python main.py --model CVAE --dataset MovieLens-1M --task bwc --mode train --tensorboard
+python main.py --model CVAE --dataset VG --task bwc --mode train --tensorboard
 
 
 # --------------------------- run DropoutNet ----------------------------
@@ -98,19 +109,25 @@ python main.py --model ALDI --dataset CiteULike --task cold_item_start_bpr --mod
 python main.py --model ALDI --dataset MovieLens-20M --task cold_item_start_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset VG --task cold_item_start_bpr --mode train --tensorboard
 
+python main.py --model ALDI --dataset XING --task bwc_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset CiteULike --task bwc_bpr --mode train --tensorboard
+python main.py --model ALDI --dataset MovieLens-1M --task bwc_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset MovieLens-20M --task bwc_bpr --mode train --tensorboard
 python main.py --model ALDI --dataset VG --task bwc_bpr --mode train --tensorboard
 
 
 # --------------------------- run USIM ----------------------------------
 ## ------------------------- USIM - MLP ---------------------------------
+python main.py --model USIM-MLP --dataset XING --task cold_item_start --mode train --tensorboard  # need backbone
 python main.py --model USIM-MLP --dataset CiteULike --task cold_item_start --mode train --tensorboard  # need backbone
+python main.py --model USIM-MLP --dataset MovieLens-1M --task cold_item_start --mode train --tensorboard  # need backbone
 python main.py --model USIM-MLP --dataset MovieLens-20M --task cold_item_start --mode train --tensorboard  # need backbone
 python main.py --model USIM-MLP --dataset VG --task cold_item_start --mode train --tensorboard  # need backbone
 
 ## -------------------------- USIM --------------------------------------
+python main.py --model USIM --dataset XING --task rl --mode train --tensorboard  # vGPU-48G
 python main.py --model USIM --dataset CiteULike --task rl --mode train --tensorboard  # vGPU-48G
+python main.py --model USIM --dataset MovieLens-1M --task rl --mode train --tensorboard  # H800
 python main.py --model USIM --dataset MovieLens-20M --task rl --mode train --tensorboard  # H800
 python main.py --model USIM --dataset VG --task rl --mode train --tensorboard
 
@@ -123,4 +140,7 @@ python main.py --model MDCVAEv2 --dataset CiteULike --task bwc_bpr --mode train 
 
 
 # --------------------------- run DDPM --------------------------------
+python main.py --model DDPM --dataset XING --task bwc_bpr --mode train --tensorboard
 python main.py --model DDPM --dataset CiteULike --task bwc_bpr --mode train --tensorboard
+python main.py --model DDPM --dataset MovieLens-1M --task bwc_bpr --mode train --tensorboard
+python main.py --model DDPM --dataset VG --task bwc_bpr --mode train --tensorboard

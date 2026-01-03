@@ -2,6 +2,7 @@ from .lightgcn import LightGCN
 from .simgcl import SimGCL
 from .mf import BPRMF
 
+from .random import Random
 from .mdcvae import MDCVAE, MDCVAEv2
 from .gorec import GoRec
 from .cvar import CVAR

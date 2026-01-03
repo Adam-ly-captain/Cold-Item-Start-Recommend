@@ -2,6 +2,7 @@ from .lightgcn import LightGCNTrainer
 from .simgcl import SimGCLTrainer
 from .mf import BPRMFTrainer
 
+from .random import RandomEndToEndTrainer
 from .gorec import GoRecTrainer, GoRecEndToEndTrainer
 from .cvar import CVARTrainer, CVAREndToEndTrainer
 from .cvae import CVAETrainer, CVAEEndToEndTrainer

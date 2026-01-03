@@ -37,12 +37,12 @@ def init_args():
         model_config['device'] = f"cuda:{args['gpu']}"
     if dataset_config['device'] == "cuda":
         dataset_config['device'] = f"cuda:{args['gpu']}"
-    dataset_config['pos_k'] = model_config.get("pos_k", 1)
-    dataset_config['neg_k'] = model_config.get("neg_k", 1)
     # specific model settings corresponding to different datasets
     if model_config.get(args['dataset'], None):
         for key, value in model_config[args['dataset']].items():
             model_config[key] = value
+    dataset_config['pos_k'] = model_config.get("pos_k", 1)
+    dataset_config['neg_k'] = model_config.get("neg_k", 1)
     return args, model_config, dataset_config, generator
 
 

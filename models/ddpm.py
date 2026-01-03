@@ -222,19 +222,26 @@ class DDPM(ColdItemStartModel):
         
         self.T = self.model_config.get("time_steps", 1000)
         self.w = self.model_config.get("w", 0.5)
+        self.neg_k = self.model_config.get("neg_k", 128)
         self.mlp_latent_dim = self.model_config.get("mlp_latent_dim", 128)
         self.time_emb_dim   = self.model_config.get("time_emb_dim", 32)
-        self.sample_batch_size = self.model_config.get("sample_batch_size", 128)
         self.cfg_drop_prob  = self.model_config.get("cfg_drop_prob", 0.1)
         self.num_mlp_layers = self.model_config.get("num_mlp_layers", 3)
         self.cond_dim       = self.model_config.get("cond_dim", 64)
-        self.recon_loss_weight = float(self.model_config.get("recon_loss_weight", 0.1))
-        self.norm_loss_weight  = float(self.model_config.get("norm_loss_weight", 0.05))
-        self.ss_loss_weight    = float(self.model_config.get("ss_loss_weight", 0.1))
-        self.l2_reg_weight     = float(self.model_config.get("l2_reg_weight", 1e-5))
-        self.cf_tau            = float(self.model_config.get("cf_tau", 0.5))
-        self.cf_nce_weight     = float(self.model_config.get("cf_nce_weight", 1.0))
-            
+        self.sample_batch_size   = self.model_config.get("sample_batch_size", 128)
+        self.recon_loss_weight   = float(self.model_config.get("recon_loss_weight", 0.1))
+        self.norm_loss_weight    = float(self.model_config.get("norm_loss_weight", 0.05))
+        self.ss_loss_weight      = float(self.model_config.get("ss_loss_weight", 0.0))
+        self.l2_reg_weight       = float(self.model_config.get("l2_reg_weight", 1e-5))
+        self.cf_tau              = float(self.model_config.get("cf_tau", 0.5))
+        self.cf_nce_weight       = float(self.model_config.get("cf_nce_weight", 1.0))
+        self.cf_bpr_weight       = float(self.model_config.get("cf_bpr_weight", 0.0))
+        self.al_loss_weight_dict = self.model_config.get("al_loss", {})
+        self.al_loss_weight      = float(self.al_loss_weight_dict.get("al_loss_weight", 0.0))
+        self.rating_loss_weight  = float(self.al_loss_weight_dict.get("rating_loss_weight", 1.0))
+        self.ranking_loss_weight = float(self.al_loss_weight_dict.get("ranking_loss_weight", 0.0))
+        self.ida_loss_weight     = float(self.al_loss_weight_dict.get("ida_loss_weight", 0.0))
+        
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
     
@@ -387,15 +394,57 @@ class DDPM(ColdItemStartModel):
             total_loss += l2_loss
         
         # CF signal
-        if self.cf_tau > 0 and self.cf_nce_weight > 0:
+        if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
             ## !!! OOM
             # neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
             #             sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
             # neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
-            # cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_noise_pred, self.cf_tau) * self.cf_nce_weight
+            # neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+            # cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0_pred, self.cf_tau) * self.cf_nce_weight
             cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
             loss_dict["cf_nce_loss"] = cf_nce_loss
             total_loss += cf_nce_loss
+
+        if self.cf_bpr_weight > 0 and self.neg_k == 1:
+            neg_x_0 = neg_x_0.reshape(neg_x_0.shape[0], -1)
+            cf_bpr_loss = bpr_criterion(user_embedding, x_0_pred, neg_x_0) * self.cf_bpr_weight
+            loss_dict["cf_bpr_loss"] = cf_bpr_loss
+            total_loss += cf_bpr_loss
+        
+        # alignment distillation loss, from ALDI
+        if self.al_loss_weight > 0 and self.neg_k == 1:
+            noise = torch.randn_like(neg_x_0).to(self.device)
+            neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+                        sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+            neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
+            neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+            teacher_pos_score = torch.mul(user_embedding, x_0).sum(dim=1)
+            teacher_neg_score = torch.mul(user_embedding, neg_x_0).sum(dim=1)
+            teacher_rank_distance = teacher_pos_score - teacher_neg_score
+            student_pos_score = torch.mul(user_embedding, x_0_pred).sum(dim=1)
+            student_neg_score = torch.mul(user_embedding, neg_x_0_pred).sum(dim=1)
+            student_rank_distance = student_pos_score - student_neg_score
+
+            rating_dist_loss = self.rating_loss_weight * torch.mean(torch.abs(teacher_pos_score - student_pos_score) + \
+                                torch.abs(teacher_neg_score - student_neg_score))
+            ranking_dist_loss = self.ranking_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_rank_distance,
+                                torch.sigmoid(teacher_rank_distance)))
+            student_ii_logit = (x_0_pred * x_0_pred).sum(dim=1)
+            student_ij_logit = (x_0_pred.matmul(neg_x_0_pred.t())).mean(dim=1)
+            student_iden_distance = student_ii_logit - student_ij_logit
+
+            teacher_ii_logit = (x_0 * x_0).sum(dim=1)
+            teacher_ij_logit = (x_0.matmul(neg_x_0.t())).mean(dim=1)
+            teacher_iden_distance = teacher_ii_logit - teacher_ij_logit
+            iden_dist_loss = self.ida_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_iden_distance,
+                                torch.sigmoid(teacher_iden_distance)))
+
+            al_loss = (rating_dist_loss + ranking_dist_loss + iden_dist_loss) * self.al_loss_weight
+            loss_dict["al_rating_dist_loss"] = rating_dist_loss
+            loss_dict["al_ranking_dist_loss"] = ranking_dist_loss
+            loss_dict["al_iden_dist_loss"] = iden_dist_loss
+            loss_dict["al_loss"] = al_loss
+            total_loss += al_loss
 
         loss_dict["loss"] = total_loss
         return loss_dict

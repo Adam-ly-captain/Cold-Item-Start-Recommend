@@ -88,7 +88,7 @@ BPRMF:
     trainer_class_name: BPRMFTrainer
     optimizer: adam
     num_epochs: 1000
-    latent_dim_rec: 128
+    latent_dim_rec: 64
     batch_size: 1024
     test_batch_size: 100
     A_split: False
@@ -105,6 +105,26 @@ BPRMF:
 
 
 ### cold start models
+Random:
+    model_class_name: Random
+    trainer_class_name: RandomEndToEndTrainer
+    optimizer: adam
+    num_epochs: 50
+    batch_size: 2048
+    weight_init: uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 0.001
+    # weight_decay: 1e-6
+    early_stopping_patience: 1  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: random.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2026
+    device: cuda
+
+
 GoRec:
     ## special config
     num_clusters: 2000
@@ -131,7 +151,7 @@ GoRec:
     checkpoint_path: ./results/checkpoints
     pretrained_model: gorec.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
-    seed: 2022
+    seed: 2024
     device: cuda
 
 
@@ -207,7 +227,7 @@ DropoutNet:
     checkpoint_path: ./results/checkpoints
     pretrained_model: cvae.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
-    seed: 2017
+    seed: 2019
     device: cuda
 
 
@@ -358,25 +378,38 @@ ALDI:
     checkpoint_path: ./results/checkpoints
     pretrained_model: aldi.pt
     warm_backbone: True     # REQUIRED: ALDI needs CF backbone
-    seed: 2023
+    seed: 2025
     device: cuda
 
 
 USIM:
     ## special config - USIM hyperparameters
     buffer_max_len: 1024
-    sample_buffer_multiple: 10
-    transition_rate: 0.05
-    max_time: 7
-    k: 10
-    k2: 10
-    negative_k: 10
+    sample_buffer_multiple: 20
+    transition_rate: 0.07
+    max_time: 9
+    k: 20
+    k2: 20
+    negative_k: 20
     weight: 0.5
     reward_cost: 0.2
     # factor_num: 64  # equal to backbone_emb_dim
-    content_dim: 200
+    content_dim: 300
     mlp_hidden_dim: 100
-    mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_lightgcn_MovieLens-20M_13_2025-12-25_00-30-43_checkpoint.pt
+
+    CiteULike:
+        # max_time: 7
+        # k: 10
+        # k2: 10
+        # negative_k: 10
+        # mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_LightGCN_CiteULike_56_2026-01-02_04-31-31_checkpoint.pt
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_CiteULike_66_2026-01-02_22-36-46_checkpoint.pt
+    VG:
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_VG_369_2025-12-31_18-47-09_checkpoint.pt
+    MovieLens-1M:
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_MovieLens-1M_5_2026-01-02_04-56-47_checkpoint.pt
+    XING:
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_LightGCN_XING_369_2025-12-31_18-47-16_checkpoint.pt
     
     ## common config
     model_class_name: USIM
@@ -390,7 +423,7 @@ USIM:
     actor_weight_decay: 1e-6      # L2 regularization
     critic_learning_rate: 0.001
     critic_weight_decay: 1e-6      # L2 regularization
-    early_stopping_patience: 10
+    early_stopping_patience: 20
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: USIM.pt
@@ -404,6 +437,9 @@ USIM-MLP:
     dropout_rate: 0.001
     content_dim: 200
     mlp_hidden_dim: 100
+
+    CiteULike:
+        weight_decay: 1e-4
     
     ## common config
     model_class_name: USIMMLP
@@ -414,13 +450,13 @@ USIM-MLP:
     batch_size: 1024         # smaller batch size for knowledge distillation
     # weight_init: xavier_normal
     learning_rate: 0.001
-    weight_decay: 1e-4      # L2 regularization
+    # weight_decay: 1e-4      # L2 regularization
     early_stopping_patience: 10
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: USIM.pt
     warm_backbone: True
-    seed: 2024
+    seed: 2025
     device: cuda
 
 
@@ -483,36 +519,47 @@ MDCVAEv2:
 DDPM:
     ## special config
     CiteULike:
-        time_steps: 120  # 从2000降到100,减少误差累积和推理时间
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
         time_emb_dim: 64  # 从32增加到64
         w: 0.0 
         sample_batch_size: 256
         cfg_drop_prob: 0.0
         num_mlp_layers: 4
-        cond_dim: 128  # condition embedding dimension
+        cond_dim: 64  # condition embedding dimension
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05  # can be used to ablation study
-        ss_loss_weight: 0.1
+        ss_loss_weight: 0.0
         l2_reg_weight: 0.0  # not good as norm loss
         cf_tau: 1
-        cf_nce_weight: 1
+        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        seed: 2028
 
     XING:
-        time_steps: 200  # 从2000降到100,减少误差累积和推理时间
+        time_steps: 700  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
         time_emb_dim: 64  # 从32增加到64
         w: 0.0  # 推理时不用CFG,设为0
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
-        num_mlp_layers: 3
-        cond_dim: 128  # condition embedding dimension
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
         ss_loss_weight: 0.0
         l2_reg_weight: 0.0
-        cf_tau: 0.0
-        cf_nce_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        neg_k: 1
+        seed: 2026
         
     VG:
         time_steps: 300  # 从2000降到100,减少误差累积和推理时间
@@ -527,8 +574,11 @@ DDPM:
         norm_loss_weight: 0.05
         ss_loss_weight: 0.5
         l2_reg_weight: 0.0
-        cf_tau: 0.0
-        cf_nce_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1    
+        seed: 2025
 
     MovieLens-1M:
         time_steps: 300  # 从2000降到100,减少误差累积和推理时间
@@ -538,13 +588,16 @@ DDPM:
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
         num_mlp_layers: 4
-        cond_dim: 128  # condition embedding dimension
+        cond_dim: 64  # condition embedding dimension
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
         ss_loss_weight: 0.0
         l2_reg_weight: 0.0
-        cf_tau: 0.0
-        cf_nce_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1    
+        seed: 2025
 
     model_class_name: DDPM
     trainer_class_name: DDPMEndToEndTrainer

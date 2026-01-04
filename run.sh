@@ -69,6 +69,8 @@ python main.py --model CVAE --dataset CiteULike --task bwc --mode train --tensor
 python main.py --model CVAE --dataset MovieLens-1M --task bwc --mode train --tensorboard
 python main.py --model CVAE --dataset VG --task bwc --mode train --tensorboard
 
+python main.py --model CVAE --dataset VG --task bwc --mode grid
+
 
 # --------------------------- run DropoutNet ----------------------------
 python main.py --model DropoutNet --dataset baby --task cold_item_start --mode train --tensorboard
@@ -144,3 +146,5 @@ python main.py --model DDPM --dataset XING --task bwc_bpr --mode train --tensorb
 python main.py --model DDPM --dataset CiteULike --task bwc_bpr --mode train --tensorboard
 python main.py --model DDPM --dataset MovieLens-1M --task bwc_bpr --mode train --tensorboard
 python main.py --model DDPM --dataset VG --task bwc_bpr --mode train --tensorboard
+
+python main.py --model DDPM --dataset VG --task bwc_bpr --mode grid

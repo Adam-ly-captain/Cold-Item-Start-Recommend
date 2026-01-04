@@ -149,8 +149,8 @@ class BaseTrainer:
                     self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
                     break
         
-        self.test_best_model()
-        return total_loss / self.num_epochs
+        metrics = self.test_best_model()
+        return total_loss / self.num_epochs, metrics
 
     def valid(self):
         if not self.is_init_weights:
@@ -208,7 +208,8 @@ class BaseTrainer:
 
     def test_best_model(self):
         best_model = self.models[0].load(self.best_model_path)
-        self.test(model=best_model)
+        metrics = self.test(model=best_model)
+        return metrics
     
     def save_best_metrics(self, metrics, mode='valid'):
         if self.args['tensorboard']:
@@ -292,6 +293,8 @@ class RankingRecommendTrainer(RecommendTrainer):
         else:
             # TODO: new trainer for multiple models training
             raise ValueError("Multiple models are not supported yet.")  # for GAN based models, e.g., GAR
+
+        self.early_stop_eval_metric = model_config.get("early_stop_eval_metric", "ndcg")
     
     def build_model(self):
         pass
@@ -380,8 +383,8 @@ class RankingRecommendTrainer(RecommendTrainer):
             if self.eval_model(epoch=epoch, topk_idx=topk_idx):
                 break
                 
-        self.test_best_model()       
-        return total_loss / self.num_epochs
+        test_best_metrics = self.test_best_model(topk_idx=topk_idx)       
+        return total_loss / self.num_epochs, test_best_metrics
     
     def eval_model(self, epoch, topk_idx=0):
         if (epoch + 1) % self.eval_interval == 0:
@@ -397,10 +400,10 @@ class RankingRecommendTrainer(RecommendTrainer):
                     for i, k in enumerate(self.rec_metrics.topk):
                         self.writer.add_scalar(f'{mode}/top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
             
-            if metrics["ndcg"][topk_idx] > self.max_ndcg:
+            epoch_max_ndcg = self.get_early_stop_eval_metrics(metrics, topk_idx=topk_idx)
+            if epoch_max_ndcg > self.max_ndcg:
                 # better performance on min topk ndcg
-                self.max_ndcg = metrics["ndcg"][topk_idx]
-                
+                self.max_ndcg = epoch_max_ndcg
                 self.epochs_no_improve = 0
                 # save model checkpoint
                 self.best_model_path = self.rec_model.save()
@@ -414,11 +417,15 @@ class RankingRecommendTrainer(RecommendTrainer):
                 return True
             
         return False
-        
-    def test_best_model(self):
+    
+    def get_early_stop_eval_metrics(self, metrics_dict, topk_idx=0):
+        return metrics_dict[self.early_stop_eval_metric][topk_idx]
+
+    def test_best_model(self, topk_idx=0):
         best_model = self.rec_model.load(self.best_model_path)
         metrics = self.test(model=best_model)
         self.save_best_metrics(metrics, mode="test")
+        return self.get_early_stop_eval_metrics(metrics, topk_idx=topk_idx)
         
     def test(self, model=None):
         self.rec_model = model if model else self.rec_model
@@ -681,14 +688,10 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                         for i, k in enumerate(self.rec_metrics.topk):
                             self.writer.add_scalar(f'{mode}/{eval_range}-top-{k}-{metric}', metrics[metric][i], self.rec_model.current_epoch)
             
-            if "bwc" in self.args["task"] or "rl" in self.args["task"]:
-                metrics = metrics_dict.get("cold")  # use cold mode to early stopping
-            else:
-                metrics = metrics_dict.get("overall")  # use overall mode to early stopping
-            if metrics["ndcg"][topk_idx] > self.max_ndcg:
+            epoch_max_ndcg = self.get_early_stop_eval_metrics(metrics_dict, topk_idx=topk_idx)
+            if  epoch_max_ndcg > self.max_ndcg:
                 # better performance on min topk ndcg
-                self.max_ndcg = metrics["ndcg"][topk_idx]
-                
+                self.max_ndcg = epoch_max_ndcg
                 self.epochs_no_improve = 0
                 # save model checkpoint
                 self.best_model_path = self.rec_model.save()
@@ -702,6 +705,17 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
                 return True
             
         return False
+
+    def get_eval_metrics(self, metrics_dict):
+        if "bwc" in self.args["task"] or "rl" in self.args["task"]:
+            metrics = metrics_dict.get("cold")  # use cold mode to early stopping
+        else:
+            metrics = metrics_dict.get("overall")  # use overall mode to early stopping
+        return metrics
+
+    def get_early_stop_eval_metrics(self, metrics_dict, topk_idx=0):
+        metrics = self.get_eval_metrics(metrics_dict)
+        return metrics[self.early_stop_eval_metric][topk_idx]
     
     def test(self, model=None):
         self.rec_model = model if model else self.rec_model

@@ -17,7 +17,7 @@ def log(message):
 def init_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', type=str, default='./config/', help='The config directory.')
-    parser.add_argument('--mode', type=str, choices=['train', 'test'], default='train', help='The mode to run')
+    parser.add_argument('--mode', type=str, choices=['train', 'test', 'grid'], default='train', help='The mode to run')
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use.')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use.')
@@ -46,9 +46,7 @@ def init_args():
     return args, model_config, dataset_config, generator
 
 
-if __name__ == "__main__":
-    args, model_config, dataset_config, generator = init_args()
-    
+def run(args, model_config, dataset_config, generator, mode='train'):
     dataset_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_dataset_class_name"))
     loader_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_loader_class_name"))
 
@@ -117,9 +115,36 @@ if __name__ == "__main__":
     )
         
     # start training/testing
-    if args['mode'] == 'train':
-        trainer.fit()
-    elif args['mode'] == 'test':
-        trainer.test()
+    if mode == 'train':
+        loss, metrics = trainer.fit()
+    elif mode == 'test':
+        metrics = trainer.test()
     else:
-        raise ValueError(f"Unsupported mode: {args['mode']}")
+        raise ValueError(f"Unsupported mode: {mode}")
+    
+    return metrics
+
+
+if __name__ == "__main__":
+    args, model_config, dataset_config, generator = init_args()
+    
+    if args['mode'] == 'grid':
+        grid_params = model_config.get('grid', {}).get(args['dataset'], {})
+        import itertools
+        keys, values = zip(*grid_params.items())
+        permutations = [dict(zip(keys, v)) for v in itertools.product(*values)]
+        log(f"Start grid search over {len(permutations)} configurations.")
+        best_score = -float('inf')
+        best_config = None
+        for i, param_set in enumerate(permutations):
+            log(f"Grid search iteration {i + 1}/{len(permutations)} with params: {param_set}")
+            for key, value in param_set.items():
+                model_config[key] = value
+            score = run(args, model_config, dataset_config, generator, mode='train')
+            log(f"Iteration {i + 1} score: {score}")
+            if score > best_score:
+                best_score = score
+                best_config = param_set
+        log(f"Best grid search config: {best_config} with score: {best_score}")
+    else:
+        run(args, model_config, dataset_config, generator, mode=args['mode'])

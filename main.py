@@ -141,10 +141,9 @@ if __name__ == "__main__":
             for key, value in param_set.items():
                 model_config[key] = value
             score = run(args, model_config, dataset_config, generator, mode='train')
-            log(f"Iteration {i + 1} score: {score}")
             if score > best_score:
                 best_score = score
                 best_config = param_set
-        log(f"Best grid search config: {best_config} with score: {best_score}")
+        log(f"Best grid search config: {best_config} with score: {best_score:.4f}")
     else:
         run(args, model_config, dataset_config, generator, mode=args['mode'])

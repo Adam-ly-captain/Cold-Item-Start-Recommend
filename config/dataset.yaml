@@ -130,8 +130,12 @@ CiteULike:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: bprmf_CiteULike_user_embedding_100_2025-12-22_01-02-56_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: bprmf_CiteULike_item_embedding_100_2025-12-22_01-02-56_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: 
+        BPRMF: BPRMF_CiteULike_user_embedding_64_120_2026-01-02_04-37-15_checkpoint.pt
+        LightGCN: LightGCN_CiteULike_user_embedding_64_400_2025-12-29_19-07-41_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: 
+        BPRMF: BPRMF_CiteULike_item_embedding_64_120_2026-01-02_04-37-15_checkpoint.pt
+        LightGCN: LightGCN_CiteULike_item_embedding_64_400_2025-12-29_19-07-41_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: False}  # 300 dim, can not be normalized
         - {name: freq,    type: continuous, target: item, file: item_freq.npy,    use: True,  normalize: False}  # frequency feature, used in CVAR
@@ -268,8 +272,12 @@ XING:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: bprmf_XING_user_embedding_1000_2025-12-15_13-05-57_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: bprmf_XING_item_embedding_1000_2025-12-15_13-05-57_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: 
+        BPRMF: BPRMF_XING_user_embedding_64_58_2026-01-04_02-40-39_checkpoint.pt
+        LightGCN: LightGCN_XING_user_embedding_64_247_2025-12-30_07-11-29_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: 
+        BPRMF: BPRMF_XING_item_embedding_64_58_2026-01-04_02-40-39_checkpoint.pt
+        LightGCN: LightGCN_XING_item_embedding_64_247_2025-12-30_07-11-29_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: content, type: dense,      target: item, file: item_content.npy, use: True,  normalize: True}  # 2783 dim
         - {name: freq,    type: continuous, target: item, file: item_freq.npy,    use: False, normalize: False}  # 4096 dim  # frequency feature, used in CVAR
@@ -336,8 +344,12 @@ VG:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: lightgcn_VG_user_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: lightgcn_VG_item_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file:
+        BPRMF: BPRMF_VG_user_embedding_64_65_2026-01-04_01-33-04_checkpoint.pt
+        LightGCN: LightGCN_VG_user_embedding_64_168_2025-12-29_18-04-23_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file:
+        BPRMF: BPRMF_VG_item_embedding_64_65_2026-01-04_01-33-04_checkpoint.pt
+        LightGCN: LightGCN_VG_item_embedding_64_168_2025-12-29_18-04-23_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: image,    type: dense,       target: item, file: processed_item_img_feature_stack.npy, use: True,  normalize: False, emb_dim: 4096}  # 4096 dim
         - {name: title,    type: dense,       target: item, file: item_title_bert_embeddings.npy,       use: False,  normalize: False, emb_dim: 768}  # 768 dim
@@ -409,12 +421,12 @@ MovieLens-1M:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: lightgcn_VG_user_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: lightgcn_VG_item_embedding_168_2025-12-21_12-54-36_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file: BPRMF_MovieLens-1M_user_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file: BPRMF_MovieLens-1M_item_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: title,    type: dense,       target: item, file: item_title_bert_embeddings.npy,    use: True,  normalize: False, emb_dim: 768}  # 768 dim
         - {name: category, type: dense,       target: item, file: item_category_bert_embeddings.npy, use: True,  normalize: False, emb_dim: 768}  # 768 dim
-        - {name: freq,     type: continuous,  target: item, file: item_freq.npy,                     use: False, normalize: False, emb_dim: 1}  # 4096 dim  # frequency feature, used in CVAR
+        - {name: freq,     type: continuous,  target: item, file: item_freq.npy,                     use: True,  normalize: False, emb_dim: 1}  # 4096 dim  # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config

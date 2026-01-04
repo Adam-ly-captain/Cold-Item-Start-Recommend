@@ -32,7 +32,6 @@ def init_args():
     dataset_config = parser.get_dataset_config(dataset_name=args['dataset'])
     Logger(filepath=logger_config.get("path", "./logs/"))
     args["log_dir"] = logger_config.get("path", "./logs/")
-    generator = seed_everything(seed=model_config.get("seed", 2025))
     if model_config['device'] == "cuda":
         model_config['device'] = f"cuda:{args['gpu']}"
     if dataset_config['device'] == "cuda":
@@ -41,6 +40,7 @@ def init_args():
     if model_config.get(args['dataset'], None):
         for key, value in model_config[args['dataset']].items():
             model_config[key] = value
+    generator = seed_everything(seed=model_config.get("seed", 2025))
     dataset_config['pos_k'] = model_config.get("pos_k", 1)
     dataset_config['neg_k'] = model_config.get("neg_k", 1)
     return args, model_config, dataset_config, generator

@@ -404,7 +404,7 @@ class ColdItemStartModel(MultiModalModel):
         
         self.warm_backbone = self.model_config.get("warm_backbone", True)
         if self.warm_backbone:
-            self.backbone_name = self.dataset_config.get("user_embedding_file", "").split("_")[0]
+            self.backbone_name = self.args.get("backbone")
         self.has_build = False        
 
     def build_once(func):

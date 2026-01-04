@@ -888,6 +888,7 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
 
+        self.backbone_name = self.dataset_config.get("backbone")
         # load pre-trained user and item embeddings
         self.load_user_item_embedding()
         
@@ -896,8 +897,8 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
         load pre-trained user and item embeddings from files
         """
         checkpoint_path = self.dataset_config.get("checkpoint_path", "./results/checkpoints")
-        user_embedding_file = self.dataset_config.get("user_embedding_file", "")
-        item_embedding_file = self.dataset_config.get("item_embedding_file", "")
+        user_embedding_file = self.dataset_config.get("user_embedding_file").get(self.backbone_name)
+        item_embedding_file = self.dataset_config.get("item_embedding_file").get(self.backbone_name)
         pretrained_model_name = user_embedding_file.split("_")[0]
         embedding_checkpoint_path = f"{checkpoint_path}/{pretrained_model_name}/embeddings"
         self.all_user_embedding = torch.load(f"{embedding_checkpoint_path}/{user_embedding_file}", map_location=self.device)

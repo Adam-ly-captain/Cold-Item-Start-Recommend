@@ -232,7 +232,7 @@ class DDPM(ColdItemStartModel):
         self.recon_loss_weight   = float(self.model_config.get("recon_loss_weight", 0.1))
         self.norm_loss_weight    = float(self.model_config.get("norm_loss_weight", 0.05))
         self.ss_loss_weight      = float(self.model_config.get("ss_loss_weight", 0.0))
-        self.l2_reg_weight       = float(self.model_config.get("l2_reg_weight", 1e-5))
+        self.l2_reg_weight       = float(self.model_config.get("l2_reg_weight", 0.0))
         self.cf_tau              = float(self.model_config.get("cf_tau", 0.5))
         self.cf_nce_weight       = float(self.model_config.get("cf_nce_weight", 1.0))
         self.cf_bpr_weight       = float(self.model_config.get("cf_bpr_weight", 0.0))

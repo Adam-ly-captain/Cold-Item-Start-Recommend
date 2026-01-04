@@ -22,6 +22,7 @@ def init_args():
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use.')
     parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr', 'bwc', 'bwc_bpr'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
+    parser.add_argument('--backbone', type=str, choices=['BPRMF', 'LightGCN'], default='LightGCN', help='The warm model to use as backbone.')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
@@ -43,6 +44,7 @@ def init_args():
     generator = seed_everything(seed=model_config.get("seed", 2025))
     dataset_config['pos_k'] = model_config.get("pos_k", 1)
     dataset_config['neg_k'] = model_config.get("neg_k", 1)
+    dataset_config['backbone'] = args['backbone']
     return args, model_config, dataset_config, generator
 
 
@@ -129,7 +131,7 @@ if __name__ == "__main__":
     args, model_config, dataset_config, generator = init_args()
     
     if args['mode'] == 'grid':
-        grid_params = model_config.get('grid', {}).get(args['dataset'], {})
+        grid_params = model_config.get('grid').get(args['dataset']).get(args['backbone'], {})
         import itertools
         keys, values = zip(*grid_params.items())
         permutations = [dict(zip(keys, v)) for v in itertools.product(*values)]

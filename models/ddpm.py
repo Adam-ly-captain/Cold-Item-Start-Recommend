@@ -157,13 +157,34 @@ class DiffusionBlock(nn.Module):  # Residual Block
         # not FiLM
         self.fc = nn.Sequential(
             nn.Linear(dim + cond_dim, dim),
-            nn.GELU(),
+            nn.ReLU(),
             nn.Linear(dim, dim),
         )
 
     def forward(self, x, cond):
         h = self.norm(x)
         h = torch.cat([h, cond], dim=-1)
+        return x + self.fc(h)
+    
+
+class DiffusionBlockV2(nn.Module):  # Residual Block
+    def __init__(self, dim, cond_dim):
+        super().__init__()
+        self.norm = nn.LayerNorm(dim)  # better than BatchNorm
+
+        self.h_proj = nn.Linear(dim, dim)
+        self.cond_proj = nn.Linear(cond_dim, dim)
+        # not FiLM
+        self.fc = nn.Sequential(
+            nn.Linear(dim, 2 * dim),
+            nn.GELU(),
+            nn.Linear(2 * dim, dim),
+        )
+
+    def forward(self, x, cond):
+        h = self.norm(x)
+        # h = torch.cat([h, cond], dim=-1)
+        h = self.h_proj(h) + self.cond_proj(cond)
         return x + self.fc(h)
 
 
@@ -186,6 +207,7 @@ class DiffusionMLP(BaseComponent):
 
         self.blocks = nn.ModuleList([
             DiffusionBlock(hidden_dim, cond_dim)
+            # DiffusionBlockV2(hidden_dim, cond_dim)
             for _ in range(num_layers)
         ])
 

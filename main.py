@@ -142,6 +142,8 @@ if __name__ == "__main__":
             log(f"Grid search iteration {i + 1}/{len(permutations)} with params: {param_set}")
             for key, value in param_set.items():
                 model_config[key] = value
+            # re-seed for each run
+            generator = seed_everything(seed=model_config.get("seed", 2025))
             score = run(args, model_config, dataset_config, generator, mode='train')
             if score > best_score:
                 best_score = score

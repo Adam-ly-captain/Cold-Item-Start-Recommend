@@ -40,6 +40,29 @@ class TimeEmbedding(BaseComponent):
         time_emb = self.position_encoder(time)
         time_emb = self.time_act(self.time_linear(time_emb))
         return time_emb
+    
+
+class TimeSelfAttention(BaseComponent):
+    def __init__(self, emb_dim, H):
+        super().__init__()
+        
+        self.emb_dim = emb_dim
+        self.position_encoder = SinusoidalPositionEmbeddings(dim=emb_dim)
+        self.q_linear = nn.Linear(emb_dim, H)
+        self.k_linear = nn.Linear(emb_dim, H)
+        self.v_linear = nn.Linear(emb_dim, H)
+        self.time_act = nn.ReLU()
+    
+    def forward(self, time):
+        time_emb = self.position_encoder(time)
+        q = self.q_linear(time_emb)
+        k = self.k_linear(time_emb)
+        v = self.v_linear(time_emb)
+        attn = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.emb_dim)
+        attn = torch.softmax(attn, dim=-1)
+        time_emb = torch.matmul(attn, v)
+        time_emb = self.time_act(time_emb)
+        return time_emb
 
 
 class UNetBlock(BaseComponent):
@@ -152,12 +175,13 @@ class DiffusionFiLMBlock(nn.Module):
 class DiffusionBlock(nn.Module):  # Residual Block
     def __init__(self, dim, cond_dim):
         super().__init__()
-        self.norm = nn.LayerNorm(dim)  # better than BatchNorm
+        self.norm = nn.BatchNorm1d(dim)
 
         # not FiLM
         self.fc = nn.Sequential(
             nn.Linear(dim + cond_dim, dim),
             nn.ReLU(),
+            # nn.Dropout(0.1),
             nn.Linear(dim, dim),
         )
 
@@ -177,7 +201,7 @@ class DiffusionBlockV2(nn.Module):  # Residual Block
         # not FiLM
         self.fc = nn.Sequential(
             nn.Linear(dim, 2 * dim),
-            nn.GELU(),
+            nn.ReLU(),
             nn.Linear(2 * dim, dim),
         )
 
@@ -201,6 +225,7 @@ class DiffusionMLP(BaseComponent):
         super().__init__()
 
         self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+        # self.time_mlp = TimeSelfAttention(time_emb_dim, cond_dim)
         self.content_mlp = nn.Linear(content_dim, cond_dim)
 
         self.input_proj = nn.Linear(emb_dim, hidden_dim)
@@ -243,7 +268,7 @@ class DDPM(ColdItemStartModel):
         super(DDPM, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
         self.T = self.model_config.get("time_steps", 1000)
-        self.w = self.model_config.get("w", 0.5)
+        self.w = self.model_config.get("w", 0.0)
         self.neg_k = self.model_config.get("neg_k", 128)
         self.mlp_latent_dim = self.model_config.get("mlp_latent_dim", 128)
         self.time_emb_dim   = self.model_config.get("time_emb_dim", 32)
@@ -251,6 +276,7 @@ class DDPM(ColdItemStartModel):
         self.num_mlp_layers = self.model_config.get("num_mlp_layers", 3)
         self.cond_dim       = self.model_config.get("cond_dim", 64)
         self.sample_batch_size   = self.model_config.get("sample_batch_size", 128)
+        self.noise_loss_weight   = float(self.model_config.get("noise_loss_weight", 1.0))
         self.recon_loss_weight   = float(self.model_config.get("recon_loss_weight", 0.1))
         self.norm_loss_weight    = float(self.model_config.get("norm_loss_weight", 0.05))
         self.ss_loss_weight      = float(self.model_config.get("ss_loss_weight", 0.0))
@@ -263,7 +289,8 @@ class DDPM(ColdItemStartModel):
         self.rating_loss_weight  = float(self.al_loss_weight_dict.get("rating_loss_weight", 1.0))
         self.ranking_loss_weight = float(self.al_loss_weight_dict.get("ranking_loss_weight", 0.0))
         self.ida_loss_weight     = float(self.al_loss_weight_dict.get("ida_loss_weight", 0.0))
-        
+        self.uni_loss_weight     = float(self.model_config.get("uni_loss_weight", 0.0))
+
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
     
@@ -381,9 +408,10 @@ class DDPM(ColdItemStartModel):
         loss_dict = dict()
         
         # official loss
+        total_loss = 0.0
         noise_loss = mse_cold_items(noise_pred, noise)
         loss_dict["noise_loss"] = noise_loss
-        total_loss = noise_loss
+        total_loss += noise_loss
 
         # prediction loss, improve inference quality directly
         # 使用DDPM的x0预测公式: x0_pred = (x_t - sqrt(1-alpha_bar)*eps) / sqrt(alpha_bar)
@@ -467,6 +495,11 @@ class DDPM(ColdItemStartModel):
             loss_dict["al_iden_dist_loss"] = iden_dist_loss
             loss_dict["al_loss"] = al_loss
             total_loss += al_loss
+            
+        if self.uni_loss_weight > 0:
+            uni_loss = uniformity(x_0_pred) * self.uni_loss_weight
+            loss_dict["uni_loss"] = uni_loss
+            total_loss += uni_loss
 
         loss_dict["loss"] = total_loss
         return loss_dict

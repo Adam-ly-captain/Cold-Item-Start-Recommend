@@ -10,9 +10,11 @@ import dataloaders as dataloader_zoo
 import trainer as trainer_zoo
 
 
-def log(message):
+def log(message, save=False, log_file_name=None, sub_dic_path=None):
     Logger().log(message)
-    
+    if save:
+        Logger().save(message, log_file_name=log_file_name, sub_dic_path=sub_dic_path)
+
 
 def init_args():
     parser = argparse.ArgumentParser()
@@ -148,6 +150,7 @@ if __name__ == "__main__":
             if score > best_score:
                 best_score = score
                 best_config = param_set
-        log(f"Best grid search config: {best_config} with score: {best_score:.4f}")
+        message = f"{args['model']} Best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}"
+        log(message, save=True, log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", sub_dic_path="grid-search")
     else:
         run(args, model_config, dataset_config, generator, mode=args['mode'])

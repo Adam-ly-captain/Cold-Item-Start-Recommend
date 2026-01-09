@@ -13,4 +13,5 @@ from .ccfcrec import CCFCRec
 from .gar import GAR, GARv2
 from .aldi import ALDI
 from .usim import USIM, USIMMLP
+from .dmcir import DMCIR
 from .ddpm import DDPM

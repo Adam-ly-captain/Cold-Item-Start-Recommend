@@ -102,6 +102,21 @@ def mse_cold_items(rec_emb, src_emb):
     loss = torch.nn.functional.mse_loss(rec_emb, src_emb)
     return loss
 
+
+def mae_cold_items(rec_emb, src_emb):
+    """
+    Computes the mean absolute error (MAE) loss between the recommended embeddings and target embeddings for cold items.
+
+    Args:
+        rec_emb (torch.Tensor): The reconstruction embeddings of shape (batch_size, embedding_dim).
+        src_emb (torch.Tensor): The source embeddings of shape (batch_size, embedding_dim).
+    Returns:
+        torch.Tensor: The computed MAE loss.
+    """
+    loss = torch.nn.functional.l1_loss(rec_emb, src_emb)
+    return loss
+
+
 def mse_seq(output, target):
     """
     Computes the mean squared error (MSE) loss between the output and target tensors of sequences.

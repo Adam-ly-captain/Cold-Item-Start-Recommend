@@ -173,16 +173,18 @@ class DiffusionFiLMBlock(nn.Module):
 
 
 class DiffusionBlock(nn.Module):  # Residual Block
-    def __init__(self, dim, cond_dim):
+    def __init__(self, dim, cond_dim, block_hidden_dim=None):
         super().__init__()
         self.norm = nn.BatchNorm1d(dim)
 
+        if block_hidden_dim is None:
+            block_hidden_dim = dim * 1
         # not FiLM
         self.fc = nn.Sequential(
-            nn.Linear(dim + cond_dim, dim),
+            nn.Linear(dim + cond_dim, block_hidden_dim),
             nn.ReLU(),
             # nn.Dropout(0.1),
-            nn.Linear(dim, dim),
+            nn.Linear(block_hidden_dim, dim),
         )
 
     def forward(self, x, cond):
@@ -221,6 +223,7 @@ class DiffusionMLP(BaseComponent):
         content_dim,
         cond_dim=64,
         num_layers=3,
+        block_hidden_dim=None
     ):
         super().__init__()
 
@@ -231,7 +234,7 @@ class DiffusionMLP(BaseComponent):
         self.input_proj = nn.Linear(emb_dim, hidden_dim)
 
         self.blocks = nn.ModuleList([
-            DiffusionBlock(hidden_dim, cond_dim)
+            DiffusionBlock(hidden_dim, cond_dim, block_hidden_dim)
             # DiffusionBlockV2(hidden_dim, cond_dim)
             for _ in range(num_layers)
         ])
@@ -267,14 +270,16 @@ class DDPM(ColdItemStartModel):
         ):
         super(DDPM, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
-        self.T = self.model_config.get("time_steps", 1000)
-        self.w = self.model_config.get("w", 0.0)
+        self.T     = self.model_config.get("time_steps", 1000)
+        self.w     = self.model_config.get("w", 0.0)
+        self.beta  = self.model_config.get("beta", 0.02)
         self.neg_k = self.model_config.get("neg_k", 128)
-        self.mlp_latent_dim = self.model_config.get("mlp_latent_dim", 128)
-        self.time_emb_dim   = self.model_config.get("time_emb_dim", 32)
-        self.cfg_drop_prob  = self.model_config.get("cfg_drop_prob", 0.1)
-        self.num_mlp_layers = self.model_config.get("num_mlp_layers", 3)
-        self.cond_dim       = self.model_config.get("cond_dim", 64)
+        self.mlp_latent_dim      = self.model_config.get("mlp_latent_dim", 128)
+        self.time_emb_dim        = self.model_config.get("time_emb_dim", 32)
+        self.cfg_drop_prob       = self.model_config.get("cfg_drop_prob", 0.1)
+        self.num_mlp_layers      = self.model_config.get("num_mlp_layers", 3)
+        self.cond_dim            = self.model_config.get("cond_dim", 64)
+        self.block_hidden_dim    = self.model_config.get("block_hidden_dim", None)
         self.sample_batch_size   = self.model_config.get("sample_batch_size", 128)
         self.noise_loss_weight   = float(self.model_config.get("noise_loss_weight", 1.0))
         self.recon_loss_weight   = float(self.model_config.get("recon_loss_weight", 0.1))
@@ -301,7 +306,7 @@ class DDPM(ColdItemStartModel):
         # self.betas = torch.sqrt(self.betas_square)
         # self.posterior_variance = self.betas_square
         
-        self.betas = linear_beta_schedule(timesteps=self.T).to(self.device)
+        self.betas = linear_beta_schedule(timesteps=self.T, end=self.beta).to(self.device)
         self.alphas = (1.0 - self.betas).to(self.device)
         self.alphas_cumprod = torch.cumprod(self.alphas, axis=0).to(self.device)
         self.alphas_cumprod_prev = F.pad(self.alphas_cumprod[:-1], (1, 0), value=1.0).to(self.device)
@@ -327,7 +332,8 @@ class DDPM(ColdItemStartModel):
             time_emb_dim=self.time_emb_dim, 
             content_dim=self.side_info_dim, 
             cond_dim=self.cond_dim, 
-            num_layers=self.num_mlp_layers
+            num_layers=self.num_mlp_layers,
+            block_hidden_dim=self.block_hidden_dim
         )
 
     
@@ -410,6 +416,7 @@ class DDPM(ColdItemStartModel):
         # official loss
         total_loss = 0.0
         noise_loss = mse_cold_items(noise_pred, noise)
+        # noise_loss = mae_cold_items(noise_pred, noise)
         loss_dict["noise_loss"] = noise_loss
         total_loss += noise_loss
 

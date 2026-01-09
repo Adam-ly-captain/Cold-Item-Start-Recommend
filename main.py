@@ -150,7 +150,8 @@ if __name__ == "__main__":
             if score > best_score:
                 best_score = score
                 best_config = param_set
-        message = f"{args['model']} Best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}"
+        other_config = {k: v for k, v in model_config.items() if k not in ["CiteULike", "MovieLens-1M", "VG", "XING", "MovieLens-20M", "grid"]}
+        message = f"{args['model']} best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}\nAll config: {other_config}"
         log(message, save=True, log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", sub_dic_path="grid-search")
     else:
         run(args, model_config, dataset_config, generator, mode=args['mode'])

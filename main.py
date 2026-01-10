@@ -23,7 +23,7 @@ def init_args():
     parser.add_argument('--dataset', type=str, default='baby', help='The dataset to use.')
     parser.add_argument('--tensorboard', action='store_true', help='Whether to enable tensorboard logging.')
     parser.add_argument('--model', type=str, default='mdcvae', help='The model to use.')
-    parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr', 'bwc', 'bwc_bpr'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
+    parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr', 'bwc', 'bwc_bpr', 'pipeline'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
     parser.add_argument('--backbone', type=str, choices=['BPRMF', 'LightGCN'], default='LightGCN', help='The warm model to use as backbone.')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
@@ -50,7 +50,7 @@ def init_args():
     return args, model_config, dataset_config, generator
 
 
-def run(args, model_config, dataset_config, generator, mode='train'):
+def run_once(args, model_config, dataset_config, generator, mode='train'):
     dataset_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_dataset_class_name"))
     loader_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_loader_class_name"))
 
@@ -96,14 +96,15 @@ def run(args, model_config, dataset_config, generator, mode='train'):
         
     # init model instance
     models = []
-    if isinstance(model_config.get("model_class_name"), list):
+    models_name = model_config.get("model_class_name")
+    if isinstance(models_name, list):
         # exist more than two models to train in the same trainer
-        for i, model_class_name in enumerate(model_config.get("model_class_name")):
+        for i, model_class_name in enumerate(models_name):
             model_class = getattr(model_zoo, model_class_name)
-            model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), **model_config)
+            model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), model_config=model_config, **args)
             models.append(model)
     else:
-        model_class = getattr(model_zoo, model_config.get("model_class_name"))
+        model_class = getattr(model_zoo, models_name)
         model = model_class(args['model'], dataset_config=dataset_config | train_loader.get_dataset_config(), model_config=model_config, **args)
         models.append(model)
 
@@ -117,7 +118,7 @@ def run(args, model_config, dataset_config, generator, mode='train'):
         dataset_config=dataset_config,
         **args
     )
-        
+
     # start training/testing
     if mode == 'train':
         loss, metrics = trainer.fit()
@@ -125,7 +126,39 @@ def run(args, model_config, dataset_config, generator, mode='train'):
         metrics = trainer.test()
     else:
         raise ValueError(f"Unsupported mode: {mode}")
-    
+        
+    return metrics, trainer.best_model_path
+
+
+def run(args, model_config, dataset_config, generator, mode='train'):
+    if args['task'] == 'pipeline':
+        metrics = run_pipeline(args, model_config, dataset_config, generator, mode)
+    else:
+        # end to end training
+        metrics, _ = run_once(args, model_config, dataset_config, generator, mode)
+    return metrics
+
+
+def run_pipeline(args, model_config, dataset_config, generator, mode='train'):
+    models_name = model_config.get("model_class_name")
+    trainers_name = model_config.get("trainer_class_name")
+    tasks = model_config.get("task")
+    assert isinstance(models_name, list) and \
+            isinstance(trainers_name, list) and \
+            isinstance(tasks, list), \
+            "The params `model_class_name`, `trainer_class_name` and `task` must be type of list in model_config"
+
+    pretrained_pipeline_models_path = []
+    for i in range(len(models_name)):
+        if pretrained_pipeline_models_path:
+            model_config["pretrained_pipeline_models_path"] = pretrained_pipeline_models_path
+        model_config["model_class_name"] = models_name[i]
+        model_config["trainer_class_name"] = trainers_name[i]
+        args["model"] = models_name[i]
+        args["task"] = tasks[i]
+        metrics, model_checkpoint_path = run_once(args, model_config, dataset_config, generator, mode)
+        pretrained_pipeline_models_path.append(model_checkpoint_path)
+        
     return metrics
 
 
@@ -151,6 +184,8 @@ if __name__ == "__main__":
                 best_score = score
                 best_config = param_set
         other_config = {k: v for k, v in model_config.items() if k not in ["CiteULike", "MovieLens-1M", "VG", "XING", "MovieLens-20M", "grid"]}
+        for key, value in best_config.items():
+            other_config[key] = value
         message = f"{args['model']} best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}\nAll config: {other_config}"
         log(message, save=True, log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", sub_dic_path="grid-search")
     else:

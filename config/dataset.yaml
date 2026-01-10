@@ -421,12 +421,16 @@ MovieLens-1M:
     checkpoint_path: ./results/checkpoints
     # user_embedding_file: vsgcl_uemb_baby.pt
     # item_embedding_file: vsgcl_iemb_baby.pt
-    user_embedding_file: BPRMF_MovieLens-1M_user_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt  # pre-trained user embeddings
-    item_embedding_file: BPRMF_MovieLens-1M_item_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt  # pre-trained item embeddings
+    user_embedding_file:
+        BPRMF: BPRMF_MovieLens-1M_user_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt
+        LightGCN: LightGCN_MovieLens-1M_user_embedding_64_148_2026-01-06_00-20-32_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file:
+        BPRMF: BPRMF_MovieLens-1M_item_embedding_64_27_2026-01-02_03-14-02_checkpoint.pt
+        LightGCN: LightGCN_MovieLens-1M_item_embedding_64_148_2026-01-06_00-20-32_checkpoint.pt  # pre-trained item embeddings
     side_info:  # multi-modal side information, feature dim will be calculated automatically
         - {name: title,    type: dense,       target: item, file: item_title_bert_embeddings.npy,    use: True,  normalize: False, emb_dim: 768}  # 768 dim
         - {name: category, type: dense,       target: item, file: item_category_bert_embeddings.npy, use: True,  normalize: False, emb_dim: 768}  # 768 dim
-        - {name: freq,     type: continuous,  target: item, file: item_freq.npy,                     use: True,  normalize: False, emb_dim: 1}  # 4096 dim  # frequency feature, used in CVAR
+        - {name: freq,     type: continuous,  target: item, file: item_freq.npy,                     use: True,  normalize: False, emb_dim: 1}    # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config

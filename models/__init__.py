@@ -15,3 +15,4 @@ from .aldi import ALDI
 from .usim import USIM, USIMMLP
 from .dmcir import DMCIR
 from .ddpm import DDPM
+from .ldm import LDM, LDMCVAE, LDMAE

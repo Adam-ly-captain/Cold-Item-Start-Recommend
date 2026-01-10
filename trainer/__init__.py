@@ -15,3 +15,4 @@ from .usim import USIMTrainer, USIMMLPTrainer
 from .mdcvae import MDCVAETrainer, MDCVAEv2EndToEndTrainer
 from .dmcir import DMCIREndToEndTrainer
 from .ddpm import DDPMEndToEndTrainer
+from .ldm import LDMEndToEndTrainer, LDMCVAEEndToEndTrainer

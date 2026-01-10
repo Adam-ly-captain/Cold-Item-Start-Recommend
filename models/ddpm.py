@@ -274,13 +274,13 @@ class DDPM(ColdItemStartModel):
         super(DDPM, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
         self.T       = self.model_config.get("time_steps", 1000)
-        self.w       = self.model_config.get("w", 0.0)
-        self.beta    = self.model_config.get("beta", 0.02)
+        self.w       = float(self.model_config.get("w", 0.0))
+        self.beta    = float(self.model_config.get("beta", 0.02))
         self.neg_k   = self.model_config.get("neg_k", 128)
         self.lb_type = self.model_config.get("lb_type", 0)  # 0: eps pred, 1: x pred, 2: v pred
         self.mlp_latent_dim      = self.model_config.get("mlp_latent_dim", 128)
         self.time_emb_dim        = self.model_config.get("time_emb_dim", 32)
-        self.cfg_drop_prob       = self.model_config.get("cfg_drop_prob", 0.1)
+        self.cfg_drop_prob       = float(self.model_config.get("cfg_drop_prob", 0.1))
         self.num_mlp_layers      = self.model_config.get("num_mlp_layers", 3)
         self.cond_dim            = self.model_config.get("cond_dim", 64)
         self.block_hidden_dim    = self.model_config.get("block_hidden_dim", None)
@@ -506,10 +506,9 @@ class DDPM(ColdItemStartModel):
         
         # official loss
         total_loss = 0.0
-        noise_loss = mse_cold_items(x_0_pred, x_0)
-        # noise_loss = mae_cold_items(noise_pred, noise)
-        loss_dict["noise_loss"] = noise_loss
-        total_loss += noise_loss
+        x_pred_loss = mse_cold_items(x_0_pred, x_0)
+        loss_dict["x_pred_loss"] = x_pred_loss * self.noise_loss_weight
+        total_loss += x_pred_loss
 
         # norm alignment loss, instead of l2 norm
         if self.norm_loss_weight > 0:
@@ -617,16 +616,20 @@ class DDPM(ColdItemStartModel):
         
         # official loss
         total_loss = 0.0
-        noise_loss = mse_cold_items(v_t_pred, v_t)
-        # noise_loss = mae_cold_items(noise_pred, noise)
-        loss_dict["noise_loss"] = noise_loss
-        total_loss += noise_loss
+        v_pred_loss = mse_cold_items(v_t_pred, v_t)
+        loss_dict["v_pred_loss"] = v_pred_loss
+        total_loss += v_pred_loss
 
-        # # prediction loss, improve inference quality directly
-        # if self.recon_loss_weight > 0:
-        #     recon_loss = nn.functional.mse_loss(x_0_pred, x_0) * self.recon_loss_weight
-        #     loss_dict["recon_loss"] = recon_loss
-        #     total_loss += recon_loss
+        # prediction loss, improve inference quality directly
+        if self.recon_loss_weight > 0:
+            recon_loss = nn.functional.mse_loss(x_0_pred, x_0) * self.recon_loss_weight
+            loss_dict["recon_loss"] = recon_loss
+            total_loss += recon_loss
+        
+        if self.noise_loss_weight > 0:
+            noise_loss = nn.functional.mse_loss(eps_pred, noise) * self.noise_loss_weight
+            loss_dict["noise_loss"] = noise_loss
+            total_loss += noise_loss
 
         # norm alignment loss, instead of l2 norm
         if self.norm_loss_weight > 0:
@@ -733,7 +736,7 @@ class DDPM(ColdItemStartModel):
         total_loss = 0.0
         noise_loss = mse_cold_items(noise_pred, noise)
         # noise_loss = mae_cold_items(noise_pred, noise)
-        loss_dict["noise_loss"] = noise_loss
+        loss_dict["noise_loss"] = noise_loss * self.noise_loss_weight
         total_loss += noise_loss
 
         # prediction loss, improve inference quality directly

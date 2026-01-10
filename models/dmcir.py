@@ -431,12 +431,6 @@ class DMCIR(ColdItemStartModel):
         self.sample_batch_size = self.model_config.get("sample_batch_size", 256)
         self.num_samples = self.model_config.get("i_num_samples", 1)
 
-        # Loss weights
-        self.recon_loss_weight = float(self.model_config.get("recon_loss_weight", 0.5))
-        self.cf_nce_weight = float(self.model_config.get("cf_nce_weight", 0.0))
-        self.cf_tau = float(self.model_config.get("cf_tau", 1.0))
-        self.neg_k = self.model_config.get("neg_k", 1)
-
     def _build(self):
         """Build model components after loading backbone embeddings."""
         self.backbone_emb_dim = self.all_items_emb.shape[1]

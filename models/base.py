@@ -18,7 +18,7 @@ class BaseComponent(nn.Module):
 
 
 class MLP(BaseComponent):
-    def __init__(self, input_dim, hidden_dim, act_class=nn.ReLU, dropout=0.0, use_bn=False, **kwargs):
+    def __init__(self, input_dim, hidden_dim, output_dim=None, act_class=nn.ReLU, dropout=0.0, use_bn=False, **kwargs):
         super().__init__(**kwargs)
         
         if isinstance(hidden_dim, int):
@@ -28,6 +28,8 @@ class MLP(BaseComponent):
         else:
             raise TypeError("The type of hidden_dim must be list or integer")
         
+        if output_dim:
+            self.hidden_dim.append(output_dim)
         layers = []
         for i in range(1, len(self.hidden_dim)):
             layer = nn.Linear(in_features=self.hidden_dim[i - 1], out_features=self.hidden_dim[i])
@@ -469,7 +471,46 @@ class ColdItemStartModel(MultiModalModel):
         self.log(f"Model saved to {full_path}")
         
         return full_path
+
         
+class ColdItemStartPipelineModel(ColdItemStartModel):
+    def __init__(self, 
+                model_name,
+                dataset_config=None,
+                model_config=None, 
+                **kwargs):
+        super(ColdItemStartPipelineModel, self).__init__(model_name, dataset_config, model_config, **kwargs)
+
+        self.pipeline_models = []
+        
+    def build_once(func):
+        @wraps(func)
+        def wrapper(self, *args, **kwargs):
+            if getattr(self, "has_build", False):
+                return
+            result = func(self, *args, **kwargs)
+            self.has_build = True
+            return result
+        return wrapper
+        
+    @build_once
+    def build(self):
+        self._build()
+        self.load_pretrained_models()
+
+    def load_pretrained_models(self):
+        pretrained_pipeline_models_path = self.model_config.get("pretrained_pipeline_models_path", [])
+        assert len(pretrained_pipeline_models_path) == len(self.pipeline_models), "The number of model paths must be equal to the number of pipeline models"
+        for i, checkpoint_path in enumerate(pretrained_pipeline_models_path):
+            # load pretrained backbone model
+            self.pipeline_models[i].load_state_dict(torch.load(checkpoint_path, map_location=self.device))
+            self.log(f"Loaded pretrained model from {checkpoint_path}")
+        self.frozen_backbone()
+
+    def frozen_backbone(self):
+        for pipeline_model in self.pipeline_models:
+            for param in pipeline_model.parameters():
+                param.requires_grad = False
 
 class MultiModalCTRModel(MultiModalModel):
     def __init__(self, 

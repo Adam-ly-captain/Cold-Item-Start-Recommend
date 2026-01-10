@@ -21,7 +21,10 @@ class SinusoidalPositionEmbeddings(BaseComponent):
         half_dim = self.dim // 2
         embeddings = math.log(10000) / (half_dim - 1)
         embeddings = torch.exp(torch.arange(half_dim, device=device) * -embeddings)
-        embeddings = time[:, None] * embeddings[None, :]
+        if len(time.shape) == 2:  # [2048, 5]
+            embeddings = time[:, :, None] * embeddings[None, None, :]
+        else:  # [2048]
+            embeddings = time[:, None] * embeddings[None, :]
         embeddings = torch.cat((embeddings.sin(), embeddings.cos()), dim=-1)
         # TODO: Double check the ordering here
         return embeddings
@@ -270,10 +273,11 @@ class DDPM(ColdItemStartModel):
         ):
         super(DDPM, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
-        self.T     = self.model_config.get("time_steps", 1000)
-        self.w     = self.model_config.get("w", 0.0)
-        self.beta  = self.model_config.get("beta", 0.02)
-        self.neg_k = self.model_config.get("neg_k", 128)
+        self.T       = self.model_config.get("time_steps", 1000)
+        self.w       = self.model_config.get("w", 0.0)
+        self.beta    = self.model_config.get("beta", 0.02)
+        self.neg_k   = self.model_config.get("neg_k", 128)
+        self.lb_type = self.model_config.get("lb_type", 0)  # 0: eps pred, 1: x pred, 2: v pred
         self.mlp_latent_dim      = self.model_config.get("mlp_latent_dim", 128)
         self.time_emb_dim        = self.model_config.get("time_emb_dim", 32)
         self.cfg_drop_prob       = self.model_config.get("cfg_drop_prob", 0.1)
@@ -313,6 +317,9 @@ class DDPM(ColdItemStartModel):
         self.sqrt_recip_alphas = torch.sqrt(1.0 / self.alphas).to(self.device)
         self.sqrt_alphas_cumprod = torch.sqrt(self.alphas_cumprod).to(self.device)
         self.sqrt_one_minus_alphas_cumprod = torch.sqrt(1.0 - self.alphas_cumprod).to(self.device)
+        self.recip_one_minus_alphas_cumprod = (1.0 / (1.0 - self.alphas_cumprod))
+        self.sqrt_alphas = torch.sqrt(self.alphas)
+        self.one_minus_alphas_cumprod = (1.0 - self.alphas_cumprod)
         # 防止除零,对posterior_variance进行数值稳定性处理
         self.posterior_variance = torch.clamp(
             self.betas * (1.0 - self.alphas_cumprod_prev) / (1.0 - self.alphas_cumprod),
@@ -345,6 +352,85 @@ class DDPM(ColdItemStartModel):
         batch_size = time_step.shape[0]
         out = vals.gather(-1, time_step)
         return out.reshape(batch_size, *((1,) * (len(x_shape) - 1))).to(time_step.device)
+    
+    def denoise_x_step(self, x, t, item_content):
+        """
+        Calls the model to predict the noise in the image and returns
+        the denoised image.
+        Applies noise to this image, if we are not in the last step yet.
+        """
+        betas_t = self.get_index_from_list(self.betas, t, x.shape)
+        recip_one_minus_alphas_cumprod_t = self.get_index_from_list(self.recip_one_minus_alphas_cumprod, t, x.shape)
+        sqrt_alphas_t = self.get_index_from_list(self.sqrt_alphas, t, x.shape)
+        posterior_variance_t = self.get_index_from_list(self.posterior_variance, t, x.shape)
+        if t[0].item() == 0:
+            sqrt_alphas_cumprod_t_last = torch.tensor(1.0, device=self.device)
+            one_minus_alphas_cumprod_t_last = torch.tensor(1e-4, device=self.device)
+        else:
+            sqrt_alphas_cumprod_t_last = self.get_index_from_list(self.sqrt_alphas_cumprod, t - 1, x.shape)
+            one_minus_alphas_cumprod_t_last = self.get_index_from_list(self.one_minus_alphas_cumprod, t - 1, x.shape)
+            
+        # CFG
+        # eps_cond = self.forward(x, t, item_content)
+        # eps_uncond = self.forward(x, t, None)
+        # eps = eps_uncond + self.w * (eps_cond - eps_uncond)
+        
+        x_0 = self.forward(x, t, item_content)
+        model_mean = recip_one_minus_alphas_cumprod_t * (
+            sqrt_alphas_t * one_minus_alphas_cumprod_t_last * x + \
+                sqrt_alphas_cumprod_t_last * betas_t * x_0
+        )
+        if t[0].item() == 0:
+            # As pointed out by Luis Pereira (see YouTube comment)
+            # The t's are offset from the t's in the paper
+            return model_mean
+        else:
+            noise = torch.randn_like(x)
+            return model_mean + torch.sqrt(posterior_variance_t) * noise
+    
+    def denoise_v_step(self, x, t, item_content):
+        """
+        Calls the model to predict the noise in the image and returns
+        the denoised image.
+        Applies noise to this image, if we are not in the last step yet.
+        """
+        betas_t = self.get_index_from_list(self.betas, t, x.shape)
+        sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x.shape)
+        sqrt_recip_alphas_t = self.get_index_from_list(self.sqrt_recip_alphas, t, x.shape)
+        sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x.shape)
+        recip_one_minus_alphas_cumprod_t = self.get_index_from_list(self.recip_one_minus_alphas_cumprod, t, x.shape)
+        sqrt_alphas_t = self.get_index_from_list(self.sqrt_alphas, t, x.shape)
+        posterior_variance_t = self.get_index_from_list(self.posterior_variance, t, x.shape)
+        if t[0].item() == 0:
+            sqrt_alphas_cumprod_t_last = torch.tensor(1.0, device=self.device)
+            one_minus_alphas_cumprod_t_last = torch.tensor(1e-4, device=self.device)
+        else:
+            sqrt_alphas_cumprod_t_last = self.get_index_from_list(self.sqrt_alphas_cumprod, t - 1, x.shape)
+            one_minus_alphas_cumprod_t_last = self.get_index_from_list(self.one_minus_alphas_cumprod, t - 1, x.shape)
+            
+        # CFG
+        # eps_cond = self.forward(x, t, item_content)
+        # eps_uncond = self.forward(x, t, None)
+        # eps = eps_uncond + self.w * (eps_cond - eps_uncond)
+        
+        v_t_pred = self.forward(x, t, item_content)
+        # eps backward
+        # eps = sqrt_one_minus_alphas_cumprod_t * x + sqrt_alphas_cumprod_t * v_t_pred
+        # model_mean = sqrt_recip_alphas_t * (x - betas_t * eps / sqrt_one_minus_alphas_cumprod_t)
+
+        # x backward, fomularly, equal to eps backward
+        x_0 = sqrt_alphas_cumprod_t * x - sqrt_one_minus_alphas_cumprod_t * v_t_pred
+        model_mean = recip_one_minus_alphas_cumprod_t * (
+            sqrt_alphas_t * one_minus_alphas_cumprod_t_last * x + \
+                sqrt_alphas_cumprod_t_last * betas_t * x_0
+        )
+        if t[0].item() == 0:
+            # As pointed out by Luis Pereira (see YouTube comment)
+            # The t's are offset from the t's in the paper
+            return model_mean
+        else:
+            noise = torch.randn_like(x)
+            return model_mean + torch.sqrt(posterior_variance_t) * noise
     
     def denoise_step(self, x, t, item_content):
         """
@@ -380,7 +466,12 @@ class DDPM(ColdItemStartModel):
             x = torch.randn(item_content.shape[0], self.backbone_emb_dim).to(self.device)
             for t_val in reversed(range(0, self.T)):
                 t = torch.full((x.shape[0],), t_val, device=self.device, dtype=torch.long)
-                x = self.denoise_step(x, t, item_content)
+                if self.lb_type == 0:
+                    x = self.denoise_step(x, t, item_content)
+                elif self.lb_type == 1:
+                    x = self.denoise_x_step(x, t, item_content)
+                elif self.lb_type == 2:
+                    x = self.denoise_v_step(x, t, item_content)
             if batch_idx == 0:
                 all_cold_item_embeddings = x
             else:
@@ -388,8 +479,233 @@ class DDPM(ColdItemStartModel):
 
         assert all_cold_item_embeddings.shape[0] == len(self.cold_items), "Sampled cold item embeddings size mismatch!"
         return all_cold_item_embeddings
+    
+    def loss_x(self, users, pos_items, neg_items):
+        batch_size = users.shape[0]
+        user_embedding = self.all_users_emb[users]
+        t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
+        x_0 = self.all_items_emb[pos_items]
+        neg_x_0 = self.all_items_emb[neg_items]
+        item_content = self.all_feature[pos_items]
+        neg_item_content = self.all_feature[neg_items]
 
-    def loss(self, users, pos_items, neg_items):
+        noise = torch.randn_like(x_0).to(self.device)
+        sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x_0.shape)
+        sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x_0.shape)
+        # mean + variance, forward process
+        x_t = sqrt_alphas_cumprod_t * x_0.to(self.device) + \
+                    sqrt_one_minus_alphas_cumprod_t * noise
+
+        mask = torch.rand(batch_size, device=self.device) < self.cfg_drop_prob
+        item_content_cfg = item_content.clone()
+        item_content_cfg[mask] = 0.0  # φ
+        x_0_pred = self.forward(x_t, t, item_content_cfg)
+        
+        #### loss calculation ####
+        loss_dict = dict()
+        
+        # official loss
+        total_loss = 0.0
+        noise_loss = mse_cold_items(x_0_pred, x_0)
+        # noise_loss = mae_cold_items(noise_pred, noise)
+        loss_dict["noise_loss"] = noise_loss
+        total_loss += noise_loss
+
+        # norm alignment loss, instead of l2 norm
+        if self.norm_loss_weight > 0:
+            x_0_norm = torch.norm(x_0, dim=1, keepdim=True)
+            x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True)
+            norm_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm) * self.norm_loss_weight
+            loss_dict["norm_loss"] = norm_loss
+            total_loss += norm_loss
+
+        # # score similarity
+        # if self.ss_loss_weight > 0:
+        #     true_pos_scores = torch.matmul(user_embedding, x_0.T)
+        #     gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+        #     ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+        #     loss_dict["ss_loss"] = ss_loss
+        #     total_loss += ss_loss
+
+        # # embedding l2 regularization
+        # if self.l2_reg_weight > 0:
+        #     l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+        #     loss_dict["l2_loss"] = l2_loss
+        #     total_loss += l2_loss
+        
+        # # CF signal
+        # if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
+        #     cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+        #     loss_dict["cf_nce_loss"] = cf_nce_loss
+        #     total_loss += cf_nce_loss
+
+        # if self.cf_bpr_weight > 0 and self.neg_k == 1:
+        #     neg_x_0 = neg_x_0.reshape(neg_x_0.shape[0], -1)
+        #     cf_bpr_loss = bpr_criterion(user_embedding, x_0_pred, neg_x_0) * self.cf_bpr_weight
+        #     loss_dict["cf_bpr_loss"] = cf_bpr_loss
+        #     total_loss += cf_bpr_loss
+        
+        # # alignment distillation loss, from ALDI
+        # if self.al_loss_weight > 0 and self.neg_k == 1:
+        #     noise = torch.randn_like(neg_x_0).to(self.device)
+        #     neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+        #                 sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+        #     neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
+        #     neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+        #     teacher_pos_score = torch.mul(user_embedding, x_0).sum(dim=1)
+        #     teacher_neg_score = torch.mul(user_embedding, neg_x_0).sum(dim=1)
+        #     teacher_rank_distance = teacher_pos_score - teacher_neg_score
+        #     student_pos_score = torch.mul(user_embedding, x_0_pred).sum(dim=1)
+        #     student_neg_score = torch.mul(user_embedding, neg_x_0_pred).sum(dim=1)
+        #     student_rank_distance = student_pos_score - student_neg_score
+
+        #     rating_dist_loss = self.rating_loss_weight * torch.mean(torch.abs(teacher_pos_score - student_pos_score) + \
+        #                         torch.abs(teacher_neg_score - student_neg_score))
+        #     ranking_dist_loss = self.ranking_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_rank_distance,
+        #                         torch.sigmoid(teacher_rank_distance)))
+        #     student_ii_logit = (x_0_pred * x_0_pred).sum(dim=1)
+        #     student_ij_logit = (x_0_pred.matmul(neg_x_0_pred.t())).mean(dim=1)
+        #     student_iden_distance = student_ii_logit - student_ij_logit
+
+        #     teacher_ii_logit = (x_0 * x_0).sum(dim=1)
+        #     teacher_ij_logit = (x_0.matmul(neg_x_0.t())).mean(dim=1)
+        #     teacher_iden_distance = teacher_ii_logit - teacher_ij_logit
+        #     iden_dist_loss = self.ida_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_iden_distance,
+        #                         torch.sigmoid(teacher_iden_distance)))
+
+        #     al_loss = (rating_dist_loss + ranking_dist_loss + iden_dist_loss) * self.al_loss_weight
+        #     loss_dict["al_rating_dist_loss"] = rating_dist_loss
+        #     loss_dict["al_ranking_dist_loss"] = ranking_dist_loss
+        #     loss_dict["al_iden_dist_loss"] = iden_dist_loss
+        #     loss_dict["al_loss"] = al_loss
+        #     total_loss += al_loss
+            
+        # if self.uni_loss_weight > 0:
+        #     uni_loss = uniformity(x_0_pred) * self.uni_loss_weight
+        #     loss_dict["uni_loss"] = uni_loss
+        #     total_loss += uni_loss
+
+        loss_dict["loss"] = total_loss
+        return loss_dict
+    
+    def loss_v(self, users, pos_items, neg_items):
+        batch_size = users.shape[0]
+        user_embedding = self.all_users_emb[users]
+        t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
+        x_0 = self.all_items_emb[pos_items]
+        neg_x_0 = self.all_items_emb[neg_items]
+        item_content = self.all_feature[pos_items]
+        neg_item_content = self.all_feature[neg_items]
+
+        noise = torch.randn_like(x_0).to(self.device)
+        sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x_0.shape)
+        sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x_0.shape)
+        # mean + variance, forward process
+        x_t = sqrt_alphas_cumprod_t * x_0.to(self.device) + \
+                    sqrt_one_minus_alphas_cumprod_t * noise
+
+        mask = torch.rand(batch_size, device=self.device) < self.cfg_drop_prob
+        item_content_cfg = item_content.clone()
+        item_content_cfg[mask] = 0.0  # φ
+        v_t_pred = self.forward(x_t, t, item_content_cfg)
+        v_t = sqrt_alphas_cumprod_t * noise - sqrt_one_minus_alphas_cumprod_t * x_0.to(self.device)
+        x_0_pred = sqrt_alphas_cumprod_t * x_t - sqrt_one_minus_alphas_cumprod_t * v_t_pred
+        eps_pred = sqrt_one_minus_alphas_cumprod_t * x_t + sqrt_alphas_cumprod_t * v_t_pred
+
+        #### loss calculation ####
+        loss_dict = dict()
+        
+        # official loss
+        total_loss = 0.0
+        noise_loss = mse_cold_items(v_t_pred, v_t)
+        # noise_loss = mae_cold_items(noise_pred, noise)
+        loss_dict["noise_loss"] = noise_loss
+        total_loss += noise_loss
+
+        # # prediction loss, improve inference quality directly
+        # if self.recon_loss_weight > 0:
+        #     recon_loss = nn.functional.mse_loss(x_0_pred, x_0) * self.recon_loss_weight
+        #     loss_dict["recon_loss"] = recon_loss
+        #     total_loss += recon_loss
+
+        # norm alignment loss, instead of l2 norm
+        if self.norm_loss_weight > 0:
+            x_0_norm = torch.norm(x_0, dim=1, keepdim=True)
+            x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True)
+            norm_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm) * self.norm_loss_weight
+            loss_dict["norm_loss"] = norm_loss
+            total_loss += norm_loss
+
+        # # score similarity
+        # if self.ss_loss_weight > 0:
+        #     true_pos_scores = torch.matmul(user_embedding, x_0.T)
+        #     gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+        #     ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+        #     loss_dict["ss_loss"] = ss_loss
+        #     total_loss += ss_loss
+
+        # # embedding l2 regularization
+        # if self.l2_reg_weight > 0:
+        #     l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+        #     loss_dict["l2_loss"] = l2_loss
+        #     total_loss += l2_loss
+        
+        # # CF signal
+        # if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
+        #     cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+        #     loss_dict["cf_nce_loss"] = cf_nce_loss
+        #     total_loss += cf_nce_loss
+
+        # if self.cf_bpr_weight > 0 and self.neg_k == 1:
+        #     neg_x_0 = neg_x_0.reshape(neg_x_0.shape[0], -1)
+        #     cf_bpr_loss = bpr_criterion(user_embedding, x_0_pred, neg_x_0) * self.cf_bpr_weight
+        #     loss_dict["cf_bpr_loss"] = cf_bpr_loss
+        #     total_loss += cf_bpr_loss
+        
+        # # alignment distillation loss, from ALDI
+        # if self.al_loss_weight > 0 and self.neg_k == 1:
+        #     noise = torch.randn_like(neg_x_0).to(self.device)
+        #     neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+        #                 sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+        #     neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
+        #     neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+        #     teacher_pos_score = torch.mul(user_embedding, x_0).sum(dim=1)
+        #     teacher_neg_score = torch.mul(user_embedding, neg_x_0).sum(dim=1)
+        #     teacher_rank_distance = teacher_pos_score - teacher_neg_score
+        #     student_pos_score = torch.mul(user_embedding, x_0_pred).sum(dim=1)
+        #     student_neg_score = torch.mul(user_embedding, neg_x_0_pred).sum(dim=1)
+        #     student_rank_distance = student_pos_score - student_neg_score
+
+        #     rating_dist_loss = self.rating_loss_weight * torch.mean(torch.abs(teacher_pos_score - student_pos_score) + \
+        #                         torch.abs(teacher_neg_score - student_neg_score))
+        #     ranking_dist_loss = self.ranking_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_rank_distance,
+        #                         torch.sigmoid(teacher_rank_distance)))
+        #     student_ii_logit = (x_0_pred * x_0_pred).sum(dim=1)
+        #     student_ij_logit = (x_0_pred.matmul(neg_x_0_pred.t())).mean(dim=1)
+        #     student_iden_distance = student_ii_logit - student_ij_logit
+
+        #     teacher_ii_logit = (x_0 * x_0).sum(dim=1)
+        #     teacher_ij_logit = (x_0.matmul(neg_x_0.t())).mean(dim=1)
+        #     teacher_iden_distance = teacher_ii_logit - teacher_ij_logit
+        #     iden_dist_loss = self.ida_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_iden_distance,
+        #                         torch.sigmoid(teacher_iden_distance)))
+
+        #     al_loss = (rating_dist_loss + ranking_dist_loss + iden_dist_loss) * self.al_loss_weight
+        #     loss_dict["al_rating_dist_loss"] = rating_dist_loss
+        #     loss_dict["al_ranking_dist_loss"] = ranking_dist_loss
+        #     loss_dict["al_iden_dist_loss"] = iden_dist_loss
+        #     loss_dict["al_loss"] = al_loss
+        #     total_loss += al_loss
+            
+        # if self.uni_loss_weight > 0:
+        #     uni_loss = uniformity(x_0_pred) * self.uni_loss_weight
+        #     loss_dict["uni_loss"] = uni_loss
+        #     total_loss += uni_loss
+
+        loss_dict["loss"] = total_loss
+        return loss_dict
+
+    def loss_eps(self, users, pos_items, neg_items):
         batch_size = users.shape[0]
         user_embedding = self.all_users_emb[users]
         t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
@@ -452,12 +768,20 @@ class DDPM(ColdItemStartModel):
         
         # CF signal
         if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
-            ## !!! OOM
-            # neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
-            #             sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
-            # neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
-            # neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
-            # cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0_pred, self.cf_tau) * self.cf_nce_weight
+            # To avoid the weights of neg and pos samples are unequal, need to sample the same alpha
+            # batch_size = sqrt_alphas_cumprod_t.shape[0]
+            # neg_sqrt_alphas_cumprod_t = sqrt_alphas_cumprod_t.expand(batch_size, self.neg_k).unsqueeze(-1)
+            # neg_sqrt_one_minus_alphas_cumprod_t = sqrt_one_minus_alphas_cumprod_t.expand(batch_size, self.neg_k).unsqueeze(-1)
+            # neg_x_noise = neg_sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+            #             neg_sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise.unsqueeze(1).expand(batch_size, self.neg_k, noise.shape[1])
+            # neg_t = t.unsqueeze(1).expand(batch_size, self.neg_k)
+            # neg_x_noise_flatten = neg_x_noise.view(-1, self.backbone_emb_dim)
+            # neg_t_flatten = neg_t.reshape(-1)
+            # neg_item_content_flatten = neg_item_content.view(-1, self.side_info_dim)
+            # neg_noise_pred = self.forward(neg_x_noise_flatten, neg_t_flatten, neg_item_content_flatten)
+            # neg_noise_pred_ = neg_noise_pred.view(batch_size, self.neg_k, -1)
+            # neg_x_0_pred = (neg_x_noise - neg_sqrt_one_minus_alphas_cumprod_t * neg_noise_pred_) / (neg_sqrt_alphas_cumprod_t + 1e-8)
+            # cf_nce_loss = sim_info_nce(user_embedding.detach(), x_0_pred, neg_x_0_pred, self.cf_tau) * self.cf_nce_weight
             cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
             loss_dict["cf_nce_loss"] = cf_nce_loss
             total_loss += cf_nce_loss
@@ -521,6 +845,14 @@ class DDPM(ColdItemStartModel):
     def get_user_cold_item_embedding(self):
         cold_item_embedding = self.recon_cold_item_embedding()
         return self.all_users_emb, cold_item_embedding
+    
+    def loss(self, users, pos_items, neg_items):
+        if self.lb_type == 0:
+            return self.loss_eps(users=users, pos_items=pos_items, neg_items=neg_items)
+        elif self.lb_type == 1:
+            return self.loss_x(users=users, pos_items=pos_items, neg_items=neg_items)
+        elif self.lb_type == 2:
+            return self.loss_v(users=users, pos_items=pos_items, neg_items=neg_items)
         
     def forward(self, x, t, item_content):
         x = x.to(self.device)

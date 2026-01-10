@@ -15,19 +15,25 @@ class Logger:
                 cls._instance.filepath = filepath
             return cls._instance
 
-    def save(self, message, log_file_name=None, sub_dic_path=None):
+    def save(self, message, log_file_name=None, sub_dic_path=None, date_to_filename=True):
         if log_file_name:
             dic_path = f"{self.filepath}/{sub_dic_path}"
         else:
             dic_path = self.filepath
 
-        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        # get current date for log file naming
-        year, month, day = now.split(" ")[0].split("-")
-        if log_file_name:
-            completed_file_name = f"{dic_path}/{log_file_name}_{year}-{month}-{day}.log"
+        if date_to_filename:
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            # get current date for log file naming
+            year, month, day = now.split(" ")[0].split("-")
+            if log_file_name:
+                completed_file_name = f"{dic_path}/{log_file_name}_{year}-{month}-{day}.log"
+            else:
+                completed_file_name = f"{dic_path}/{year}-{month}-{day}.log"
         else:
-            completed_file_name = f"{dic_path}/{year}-{month}-{day}.log"
+            if log_file_name:
+                completed_file_name = f"{dic_path}/{log_file_name}.log"
+            else:
+                raise ValueError("The name of log files can not be null")
             
         os.makedirs(os.path.dirname(completed_file_name), exist_ok=True)
         with open(completed_file_name, 'a', encoding='utf-8') as f:

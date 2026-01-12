@@ -21,8 +21,8 @@ class Logger:
         else:
             dic_path = self.filepath
 
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if date_to_filename:
-            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             # get current date for log file naming
             year, month, day = now.split(" ")[0].split("-")
             if log_file_name:

@@ -502,6 +502,15 @@ class ColdItemStartPipelineModel(ColdItemStartModel):
         pretrained_pipeline_models_path = self.model_config.get("pretrained_pipeline_models_path", [])
         assert len(pretrained_pipeline_models_path) == len(self.pipeline_models), "The number of model paths must be equal to the number of pipeline models"
         for i, checkpoint_path in enumerate(pretrained_pipeline_models_path):
+            try:
+                self.pipeline_models[i].all_users_emb = self.all_users_emb
+                self.pipeline_models[i].all_items_emb = self.all_items_emb
+                self.pipeline_models[i].cold_items = self.cold_items
+                self.pipeline_models[i].warm_items = self.warm_items
+                self.pipeline_models[i].eval_warm_items = self.eval_warm_items
+            except:
+                pass
+            self.cond_encoder._build()
             # load pretrained backbone model
             self.pipeline_models[i].load_state_dict(torch.load(checkpoint_path, map_location=self.device))
             self.log(f"Loaded pretrained model from {checkpoint_path}")

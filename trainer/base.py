@@ -46,7 +46,7 @@ class BaseTrainer:
         self.criterion = get_criterion(model_config.get("criterion", 'bce'))
         self.num_epochs = model_config.get("num_epochs", 10)
         self.eval_interval = model_config.get("eval_interval", 1)
-        self.early_stopping_patience = model_config.get("early_stopping_patience", 5)
+        self.early_stopping_patience = model_config.get(f"{self.args['model']}_early_stopping_patience", model_config.get("early_stopping_patience", 5))
         self.max_grad_norm = model_config.get("max_grad_norm", None)
         
         self.is_init = False
@@ -245,6 +245,7 @@ class BaseTrainer:
             f.write("\nDataset Configuration\n")
             for key, value in self.dataset_config.items():
                 f.write(f"{key}: {value}\n")
+
 
 class RecommendTrainer(BaseTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
@@ -590,6 +591,7 @@ class ColdItemStartBackboneTrainer(ColdItemStartTrainer):
             log_file_name = f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
         return super().save_best_metrics(metrics, mode, log_file_name)
 
+
 class ColdItemStartBPRTrainer(ColdItemStartTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ColdItemStartBPRTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
@@ -630,6 +632,60 @@ class ColdItemStartBPRTrainer(ColdItemStartTrainer):
 class ColdItemStartBackboneBPRTrainer(ColdItemStartBPRTrainer, ColdItemStartBackboneTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(ColdItemStartBackboneBPRTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+    
+
+class ColdItemStartBackboneBPRNotEvalTrainer(ColdItemStartBPRTrainer, ColdItemStartBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ColdItemStartBackboneBPRNotEvalTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+    
+    def fit(self):
+        if not self.is_init:
+            self.init_model()
+        total_loss = 0
+        self.min_loss = float("inf")  # first test or validation stage will save model
+        self.epochs_no_improve = 0
+        self.log(f"Starting training ...", mode='train')
+        for epoch in range(self.rec_model.current_epoch, self.num_epochs):
+            self.epoch_loss = {}
+            self.rec_model.train()
+            if "cf" in self.task or "both" in self.task or "bpr" in self.task:
+                self.train_loader.dataset.switch2train()
+                self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
+            for batch in tqdm.tqdm(self.train_loader, desc="Training"):
+                self.optimizer_zero_grad()
+                self.loss_backward(batch)
+                # gradient clipping
+                if self.max_grad_norm:
+                    torch.nn.utils.clip_grad_norm_(self.rec_model.parameters(), max_norm=self.max_grad_norm)
+                self.optimizer_step()
+            
+            loss_str = ""
+            for key in self.epoch_loss:
+                self.epoch_loss[key] /= len(self.train_loader)
+                loss_str += f"{key}: {self.epoch_loss[key]:.4f}  "
+            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - {loss_str}", mode='train')
+            if self.args['tensorboard']:
+                for key in self.epoch_loss:
+                    self.writer.add_scalar(f'train/{key}', self.epoch_loss[key], epoch + 1)
+            total_loss += self.epoch_loss['loss']
+            epoch_min_loss = self.epoch_loss['loss']
+            
+            self.rec_model.current_epoch = epoch + 1
+            self.overall_gradient_norm(log=True)
+            if epoch_min_loss < self.min_loss:
+                # better performance on min topk ndcg
+                self.min_loss = epoch_min_loss
+                self.epochs_no_improve = 0
+                # save model checkpoint
+                self.best_model_path = self.rec_model.save()
+            else:
+                self.epochs_no_improve += 1
+                
+            if self.early_stopping_patience > 0 and self.epochs_no_improve >= self.early_stopping_patience:
+                self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
+                break
+            
+        return total_loss / self.num_epochs, epoch_min_loss
     
     
 class WarmColdEndToEndTrainer(RankingRecommendTrainer):

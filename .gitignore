@@ -16,3 +16,4 @@ logs/*
 data/*
 *.zip
 .idea/
+.ipynb_checkpoints

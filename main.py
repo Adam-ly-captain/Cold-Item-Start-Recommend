@@ -44,13 +44,14 @@ def init_args():
         for key, value in model_config[args['dataset']].items():
             model_config[key] = value
     generator = seed_everything(seed=model_config.get("seed", 2025))
-    dataset_config['pos_k'] = model_config.get("pos_k", 1)
-    dataset_config['neg_k'] = model_config.get("neg_k", 1)
     dataset_config['backbone'] = args['backbone']
     return args, model_config, dataset_config, generator
 
 
 def run_once(args, model_config, dataset_config, generator, mode='train'):
+    dataset_config['pos_k'] = model_config.get(f"{args['model']}_pos_k", model_config.get("pos_k", 1))
+    dataset_config['neg_k'] = model_config.get(f"{args['model']}_neg_k", model_config.get("neg_k", 1))
+    
     dataset_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_dataset_class_name"))
     loader_class = getattr(dataloader_zoo, dataset_config.get(f"{args['task']}_loader_class_name"))
 

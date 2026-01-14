@@ -85,6 +85,8 @@ CiteULike:
     cold_item_start_loader_class_name: CiteULikeBackboneDataLoader  # CiteULikeBackboneDataLoader (for cvae variant)
     cold_item_start_bpr_dataset_class_name: CiteULikeBackboneBPRDataset  # used in GAR
     cold_item_start_bpr_loader_class_name: CiteULikeBackboneBPRDataLoader  # used in GAR
+    cis_bpr_loss_eval_dataset_class_name: CiteULikeBackboneBPRLossEvalDataset  # used in GAR
+    cis_bpr_loss_eval_loader_class_name: CiteULikeBackboneBPRDataLoader  # used in GAR
     both_dataset_class_name: CiteULikeEndToEndDataset
     both_loader_class_name: CiteULikeEndToEndDataLoader
     cf_dataset_class_name: CiteULikeCFDataset
@@ -227,6 +229,8 @@ XING:
     cold_item_start_loader_class_name: XINGBackboneDataLoader  # XINGBackboneDataLoader (for cvae variant)
     cold_item_start_bpr_dataset_class_name: XINGBackboneBPRDataset  # used in GAR
     cold_item_start_bpr_loader_class_name: XINGBackboneBPRDataLoader  # used in GAR
+    cis_bpr_loss_eval_dataset_class_name: XINGBackboneBPRLossEvalDataset  # used in GAR
+    cis_bpr_loss_eval_loader_class_name: XINGBackboneBPRDataLoader  # used in GAR
     both_dataset_class_name: XINGEndToEndDataset
     both_loader_class_name: XINGEndToEndDataLoader
     cf_dataset_class_name: XINGCFDataset
@@ -375,6 +379,8 @@ MovieLens-1M:
     cold_item_start_loader_class_name: MovieLens1MBackboneDataLoader  # MovieLens1MBackboneDataLoader (for cvae variant)
     cold_item_start_bpr_dataset_class_name: MovieLens1MBackboneBPRDataset  # used in GAR
     cold_item_start_bpr_loader_class_name: MovieLens1MBackboneBPRDataLoader  # used in GAR
+    cis_bpr_loss_eval_dataset_class_name: MovieLens1MBackboneBPRLossEvalDataset  # used in GAR
+    cis_bpr_loss_eval_loader_class_name: MovieLens1MBackboneBPRDataLoader  # used in GAR
     both_dataset_class_name: MovieLens1MEndToEndDataset
     both_loader_class_name: MovieLens1MEndToEndDataLoader
     cf_dataset_class_name: MovieLens1MCFDataset
@@ -431,6 +437,81 @@ MovieLens-1M:
         - {name: title,    type: dense,       target: item, file: item_title_bert_embeddings.npy,    use: True,  normalize: False, emb_dim: 768}  # 768 dim
         - {name: category, type: dense,       target: item, file: item_category_bert_embeddings.npy, use: True,  normalize: False, emb_dim: 768}  # 768 dim
         - {name: freq,     type: continuous,  target: item, file: item_freq.npy,                     use: True,  normalize: False, emb_dim: 1}    # frequency feature, used in CVAR
+    
+    ## gorec
+    num_clusters: 2000  # gorec specific config
+    cluster_label_file: cluster_label.npy  # gorec specific config
+    #########
+
+    item_id_feat_name: item_id  # used in CTR task
+    device: cuda
+
+
+MovieLens-1M-v2:
+    dataset_name: MovieLens-1M-v2
+    cf_graph_dataset_class_name: MovieLens1MGraphDataset
+    cf_graph_loader_class_name: MovieLens1MGraphDataLoader
+    cold_item_start_dataset_class_name: MovieLens1MBackboneDataset  # MovieLens1MBackboneDataset (for cvae variant)
+    cold_item_start_loader_class_name: MovieLens1MBackboneDataLoader  # MovieLens1MBackboneDataLoader (for cvae variant)
+    cold_item_start_bpr_dataset_class_name: MovieLens1MBackboneBPRDataset  # used in GAR
+    cold_item_start_bpr_loader_class_name: MovieLens1MBackboneBPRDataLoader  # used in GAR
+    cis_bpr_loss_eval_dataset_class_name: MovieLens1MBackboneBPRLossEvalDataset  # used in GAR
+    cis_bpr_loss_eval_loader_class_name: MovieLens1MBackboneBPRDataLoader  # used in GAR
+    both_dataset_class_name: MovieLens1MEndToEndDataset
+    both_loader_class_name: MovieLens1MEndToEndDataLoader
+    cf_dataset_class_name: MovieLens1MCFDataset
+    cf_loader_class_name: MovieLens1MCFDataLoader
+    rl_dataset_class_name: MovieLens1MRLEndToEndDataset
+    rl_loader_class_name: MovieLens1MRLEndToEndDataLoader
+    sc_both_dataset_class_name: MovieLens1MEndtoEndSelfContrastDataset
+    sc_both_loader_class_name: MovieLens1MSelfContrastDataLoader
+    bwc_dataset_class_name: MovieLens1MWarmColdEndToEndForColdItemStartDataset
+    bwc_loader_class_name: MovieLens1MWarmColdEndToEndForColdItemStartDataLoader
+    bwc_bpr_dataset_class_name: MovieLens1MBackboneEndToEndDataset
+    bwc_bpr_loader_class_name: MovieLens1MBackboneEndToEndDataLoader
+    train:
+        num_workers: 12
+    test:
+        num_workers: 12
+    pre_sample: True  # whether to pre-sample item IDs for each user to speed up training
+    multicore: True  # speed up evaluation and testing
+    num_cores: 12
+    root_data_path: ./data
+    raw_data_path: ./data/movielens-1m-v2
+    preprocessed_data_path: ./data/movielens-1m-v2
+    user_col: UserID
+    item_col: MovieID
+    train_data_file: warm_emb.txt
+    valid_data_file: warm_val.txt
+    test_data_file: warm_test.txt
+    cold_valid_data_file: cold_item_val.txt
+    cold_test_data_file: cold_item_test.txt
+    warm_valid_data_file: warm_val.txt
+    warm_test_data_file: warm_test.txt
+    overall_valid_data_file: overall_val.txt
+    overall_test_data_file: overall_test.txt
+    train_item_ids_file: train_item_ids.npy
+    warm_item_ids_file: warm_item_ids.npy
+    cold_item_ids_file: cold_item_ids.npy
+    all_num_users: 6040
+    all_num_items: 3706
+    top_k: [10, 20, 50]
+    sample_strategy: original  # full, probabilistic or original
+    valid_dataset: True
+    A_split: False
+    A_n_fold: 100
+    checkpoint_path: ./results/checkpoints
+    # user_embedding_file: vsgcl_uemb_baby.pt
+    # item_embedding_file: vsgcl_iemb_baby.pt
+    user_embedding_file:
+        BPRMF: BPRMF_MovieLens-1M-v2_user_embedding_64_30_2026-01-14_02-00-22_checkpoint.pt
+        LightGCN: LightGCN_MovieLens-1M-v2_user_embedding_64_159_2026-01-14_04-09-36_checkpoint.pt  # pre-trained user embeddings
+    item_embedding_file:
+        BPRMF: BPRMF_MovieLens-1M-v2_item_embedding_64_30_2026-01-14_02-00-22_checkpoint.pt
+        LightGCN: LightGCN_MovieLens-1M-v2_item_embedding_64_159_2026-01-14_04-09-36_checkpoint.pt  # pre-trained item embeddings
+    side_info:  # multi-modal side information, feature dim will be calculated automatically
+        - {name: content, type: dense,       target: item, file: item_content.npy, use: True,  normalize: False}  # 206 dim
+        - {name: freq,    type: continuous,  target: item, file: item_freq.npy,    use: True,  normalize: False, emb_dim: 1}    # frequency feature, used in CVAR
     
     ## gorec
     num_clusters: 2000  # gorec specific config

@@ -163,6 +163,10 @@ class BaseModel(nn.Module):
                     nn.init.trunc_normal_(m.weight, std=0.01)
         else:
             raise ValueError(f"Unknown initialization method: {method}")
+        self.after_init()
+    
+    def after_init(self):
+        pass
         
     def forward(self, *args, **kwargs):
         raise NotImplementedError("Subclasses should implement this method.")
@@ -496,6 +500,8 @@ class ColdItemStartPipelineModel(ColdItemStartModel):
     @build_once
     def build(self):
         self._build()
+    
+    def after_init(self):
         self.load_pretrained_models()
 
     def load_pretrained_models(self):

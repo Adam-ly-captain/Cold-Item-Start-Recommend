@@ -688,6 +688,152 @@ class ColdItemStartBackboneBPRNotEvalTrainer(ColdItemStartBPRTrainer, ColdItemSt
         return total_loss / self.num_epochs, epoch_min_loss
     
     
+class ColdItemStartBackboneBPRLossEvalTrainer(ColdItemStartBPRTrainer, ColdItemStartBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(ColdItemStartBackboneBPRLossEvalTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+    
+    def fit(self):
+        if not self.is_init:
+            self.init_model()
+        total_loss = 0
+        self.min_eval_loss = float("inf")  # first test or validation stage will save model
+        self.epochs_no_improve = 0
+        if self.args['pretrained']:
+            # update max_ndcg if load pretrained model
+            self.eval_model(epoch=self.rec_model.current_epoch - 1)
+        
+        self.log(f"Starting training ...", mode='train')
+        for epoch in range(self.rec_model.current_epoch, self.num_epochs):
+            self.epoch_loss = {}
+            self.rec_model.train()
+            if "cf" in self.task or "both" in self.task or "bpr" in self.task:
+                self.train_loader.dataset.switch2train()
+                self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
+            for batch in tqdm.tqdm(self.train_loader, desc="Training"):
+                self.optimizer_zero_grad()
+                self.loss_backward(batch)
+                # gradient clipping
+                if self.max_grad_norm:
+                    torch.nn.utils.clip_grad_norm_(self.rec_model.parameters(), max_norm=self.max_grad_norm)
+                self.optimizer_step()
+            
+            loss_str = ""
+            for key in self.epoch_loss:
+                self.epoch_loss[key] /= len(self.train_loader)
+                loss_str += f"{key}: {self.epoch_loss[key]:.4f}  "
+            self.log(f"Epoch {epoch + 1}/{self.num_epochs} - {loss_str}", mode='train')
+            if self.args['tensorboard']:
+                for key in self.epoch_loss:
+                    self.writer.add_scalar(f'train/{key}', self.epoch_loss[key], epoch + 1)
+            total_loss += self.epoch_loss['loss']
+            
+            self.rec_model.current_epoch = epoch + 1
+            self.overall_gradient_norm(log=True)
+            if self.eval_model(epoch=epoch):
+                break
+                
+        test_best_metrics = self.test_best_model()       
+        return total_loss / self.num_epochs, test_best_metrics
+    
+    def eval_model(self, epoch):
+        if (epoch + 1) % self.eval_interval == 0:
+            if self.dataset_config.get("valid_dataset", False):
+                loss = self.valid()
+                mode = "valid"
+            else:
+                loss = self.test()
+                mode = "test"
+                
+            if self.args['tensorboard']:
+                self.writer.add_scalar(f'{mode}/loss', loss, self.rec_model.current_epoch)
+            
+            epoch_min_epoch = self.get_early_stop_eval_metrics(loss)
+            if epoch_min_epoch < self.min_eval_loss:
+                # better performance on min topk ndcg
+                self.min_eval_loss = epoch_min_epoch
+                self.epochs_no_improve = 0
+                # save model checkpoint
+                self.best_model_path = self.rec_model.save()
+                self.save_best_metrics(loss, mode=mode)
+            else:
+                self.epochs_no_improve += 1
+                
+            if self.early_stopping_patience > 0 and self.epochs_no_improve >= self.early_stopping_patience:
+                self.log(f"Early stopping triggered. No improvement for {self.early_stopping_patience} epochs.", mode='train')
+                
+                return True
+            
+        return False
+    
+    def get_early_stop_eval_metrics(self, loss):
+        return loss
+    
+    def ranking(self, data_loader=None, desc="Testing", mode="test"):
+        """
+        data_loader: test_loader or valid_loader
+        """
+        total_loss = 0
+        if "cf" in self.task or "both" in self.task or "bpr" in self.task:
+            if mode == "test":
+                data_loader.dataset.switch2test()
+            elif mode == "valid":
+                data_loader.dataset.switch2valid()
+            self.train_loader.dataset.build_bpr_samples()  # !!! reset samples for constrastive learning
+        for batch in tqdm.tqdm(data_loader, desc=desc):
+            loss = self.train_epoch(batch=batch)
+            total_loss += loss["loss"]
+        return total_loss / len(data_loader)
+
+    def test_best_model(self):
+        best_model = self.rec_model.load(self.best_model_path)
+        loss = self.test(model=best_model)
+        self.save_best_metrics(loss, mode="test")
+        return self.get_early_stop_eval_metrics(loss)
+        
+    def test(self, model=None):
+        self.rec_model = model if model else self.rec_model
+        if not self.is_init:
+            self.init_model()
+        self.rec_model.eval()
+        with torch.no_grad():
+            self.log(f"Starting testing ...", mode="test")
+            mean_loss = self.ranking(data_loader=self.test_loader, desc="Testing", mode="test")
+            self.log_metrics(mean_loss, mode="test")
+        return mean_loss
+    
+    def valid(self):
+        if not self.is_init:
+            self.init_model()
+        self.rec_model.eval()
+        with torch.no_grad():
+            self.log(f"Starting validation ...", mode='valid')
+            mean_loss = self.ranking(data_loader=self.valid_loader, desc="Validation", mode="valid")
+            self.log_metrics(mean_loss, mode='valid')   
+        return mean_loss
+    
+    def log_metrics(self, loss, mode="valid"):
+        self.log(
+            message=f"[Eval Loss] : {loss}",
+            mode=mode
+        )
+    
+    def save_best_metrics(self, loss, mode="valid", log_file_name=None):
+        dic_path = f"./results/metrics/{self.args.get('model')}"
+        if not os.path.exists(dic_path):
+            os.makedirs(dic_path, exist_ok=True)
+        
+        # tensorboard log
+        if self.args["tensorboard"]:
+            self.writer.add_scalar(f'{mode}/loss', loss, self.models[0].current_epoch)
+        
+        # local file log
+        log_file_name = log_file_name if log_file_name else f"{self.args.get('model')}_{self.args.get('dataset')}_best_{mode}_metrics.txt"
+        with open(f"{dic_path}/{log_file_name}", 'a') as f:
+            for i, k in enumerate(self.rec_metrics.topk):
+                now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                f.write(f"{now} - [Epoch {self.models[0].current_epoch} Eval Loss] : {loss}\n")
+
+    
 class WarmColdEndToEndTrainer(RankingRecommendTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(WarmColdEndToEndTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)

@@ -26,7 +26,8 @@ from .xing import (
     XINGWarmColdEndToEndForColdItemStartDataset,
     XINGWarmColdEndToEndForColdItemStartDataLoader,
     XINGBackboneEndToEndDataset,
-    XINGBackboneEndToEndDataLoader
+    XINGBackboneEndToEndDataLoader,
+    XINGBackboneBPRLossEvalDataset
 )
 from .citeulike import (
     CiteULikeGraphDataset,
@@ -46,7 +47,8 @@ from .citeulike import (
     CiteULikeWarmColdEndToEndForColdItemStartDataset,
     CiteULikeWarmColdEndToEndForColdItemStartDataLoader,
     CiteULikeBackboneEndToEndDataset,
-    CiteULikeBackboneEndToEndDataLoader
+    CiteULikeBackboneEndToEndDataLoader,
+    CiteULikeBackboneBPRLossEvalDataset
 )
 from .movielens20m import (
     Movielens20MGraphDataset,
@@ -106,6 +108,7 @@ from .movielens1m import (
     MovieLens1MWarmColdEndToEndForColdItemStartDataset,
     MovieLens1MWarmColdEndToEndForColdItemStartDataLoader,
     MovieLens1MBackboneEndToEndDataset,
-    MovieLens1MBackboneEndToEndDataLoader
+    MovieLens1MBackboneEndToEndDataLoader,
+    MovieLens1MBackboneBPRLossEvalDataset
 )
 from .gowalla import GowallaGraphDataset, GowallaDataLoader, GowallaCFDataset

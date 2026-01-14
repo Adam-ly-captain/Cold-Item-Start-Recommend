@@ -13,7 +13,8 @@ from .base import (
     SelfContrastDataLoader,
     WarmColdEndToEndForColdItemStartDataset,
     BackBoneWarmColdEndToEndDataset,
-    ColdItemStartEndToEndDataLoader
+    ColdItemStartEndToEndDataLoader,
+    BackBoneBPRLossEvalDataset
 )
 
 
@@ -31,6 +32,11 @@ class CiteULikeBackboneDataLoader(ColdItemStartDataLoader):
 
 
 class CiteULikeBackboneBPRDataset(BackBoneBPRDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        
+class CiteULikeBackboneBPRLossEvalDataset(BackBoneBPRLossEvalDataset):
     def __init__(self, dataset_type='train', **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
         

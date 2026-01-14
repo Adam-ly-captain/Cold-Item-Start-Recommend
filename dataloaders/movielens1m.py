@@ -13,7 +13,8 @@ from .base import (
     SelfContrastDataLoader,
     WarmColdEndToEndForColdItemStartDataset,
     BackBoneWarmColdEndToEndDataset,
-    ColdItemStartEndToEndDataLoader
+    ColdItemStartEndToEndDataLoader,
+    BackBoneBPRLossEvalDataset
 )
 
 
@@ -29,6 +30,11 @@ class MovieLens1MBackboneDataLoader(ColdItemStartDataLoader):
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn, **kwargs)
 
+
+class MovieLens1MBackboneBPRLossEvalDataset(BackBoneBPRLossEvalDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
 
 class MovieLens1MBackboneBPRDataset(BackBoneBPRDataset):
     def __init__(self, dataset_type='train', **kwargs):

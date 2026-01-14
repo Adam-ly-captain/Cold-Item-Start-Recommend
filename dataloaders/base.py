@@ -382,8 +382,8 @@ class TabularDataset(BaseDataset):
         """
         build training samples of contrastive learning, eg. (user_id, pos_item_id, k_neg_items)
         """
-        if self.dataset_type != 'train':
-            raise ValueError("BPR samples can only be built for training dataset.")
+        # if self.dataset_type != 'train':
+        #     raise ValueError("BPR samples can only be built for training dataset.")
         
         if not strategy:
             strategy = self.sample_strategy
@@ -444,8 +444,8 @@ class TabularDataset(BaseDataset):
             raise ValueError(f"Unsupported bpr sample strategy: {strategy}")
     
     def load_pre_sampled_bpr_samples(self):
-        if self.dataset_type != 'train':
-            raise ValueError("Pre-sampled BPR samples can only be loaded for training dataset.")
+        # if self.dataset_type != 'train':
+        #     raise ValueError("Pre-sampled BPR samples can only be loaded for training dataset.")
         if self.pre_sample is False:
             raise ValueError("pre_sample flag is not set to True.")
         
@@ -884,6 +884,19 @@ class ColdItemStartBPRDataset(ColdItemStartMultiModalDataset):
             return self.test_num_users
 
 
+class ColdItemStartBPRLossEvalDataset(ColdItemStartBPRDataset):
+    # not Backbone model and eval noly in loss metrics
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+    def __getitem__(self, index):
+        # result tuple: (user_id, pos_item_id, neg_item_id)
+        return self.get_train_sample(index)
+
+    def __len__(self):
+        return self.train_data_size
+
+
 class BackboneDataset(ColdItemStartMultiModalDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
@@ -914,6 +927,11 @@ class BackboneDataset(ColdItemStartMultiModalDataset):
 class BackBoneBPRDataset(BackboneDataset, ColdItemStartBPRDataset):
     def __init__(self, dataset_type="train", **kwargs):
         super().__init__(dataset_type=dataset_type, **kwargs)
+        
+        
+class BackBoneBPRLossEvalDataset(BackboneDataset, ColdItemStartBPRLossEvalDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs) 
 
 
 class BackBoneWarmColdEndToEndDataset(WarmColdEndToEndDataset, BackboneDataset):

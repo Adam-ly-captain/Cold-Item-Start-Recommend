@@ -157,6 +157,7 @@ def run_pipeline(args, model_config, dataset_config, generator, mode='train'):
         model_config["trainer_class_name"] = trainers_name[i]
         args["model"] = models_name[i]
         args["task"] = tasks[i]
+        generator = seed_everything(seed=model_config.get("seed", 2025))
         metrics, model_checkpoint_path = run_once(args, model_config, dataset_config, generator, mode)
         pretrained_pipeline_models_path.append(model_checkpoint_path)
         

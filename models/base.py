@@ -516,7 +516,7 @@ class ColdItemStartPipelineModel(ColdItemStartModel):
                 self.pipeline_models[i].eval_warm_items = self.eval_warm_items
             except:
                 pass
-            self.cond_encoder._build()
+            self.pipeline_models[i]._build()
             # load pretrained backbone model
             self.pipeline_models[i].load_state_dict(torch.load(checkpoint_path, map_location=self.device))
             self.log(f"Loaded pretrained model from {checkpoint_path}")

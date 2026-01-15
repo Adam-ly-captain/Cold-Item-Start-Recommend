@@ -456,8 +456,6 @@ class LDM(ColdItemStartPipelineModel):
             dataset_config=self.dataset_config,
             **self.args,
         )
-        self.backbone.all_items_emb = self.all_items_emb
-        self.backbone._build()
         self.pipeline_models.append(self.backbone)
     
     def get_index_from_list(self, vals, time_step, x_shape):

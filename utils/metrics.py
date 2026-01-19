@@ -52,6 +52,99 @@ def TSNE_pair_plt(emb_before, emb_after, save_fig_name="tsne_item_embeddings.png
     plt.savefig(f"./results/figures/{save_fig_name}", dpi=300)
 
 
+def plot_single_item_embedding_trajectory(
+    item_embedding_list,   # np.ndarray, [steps, emb_dim]
+    gt_embedding,          # np.ndarray, [emb_dim]
+    save_fig_name,
+    dataset_name,
+    model_name,
+    tsne_seed=2025,
+):
+    """
+    Visualize learning trajectory of ONE item embedding.
+    Blue: embedding at each step
+    Red: ground truth embedding
+    """
+
+    # ===== 1. normalize shapes =====
+    item_embedding_list = [
+        np.asarray(e).reshape(-1) for e in item_embedding_list
+    ]
+    item_embedding_list = np.stack(item_embedding_list, axis=0)
+
+    gt_embedding = np.asarray(gt_embedding).reshape(-1)
+
+    steps = item_embedding_list.shape[0]
+
+    # ===== 2. concat =====
+    X = np.concatenate(
+        [item_embedding_list, gt_embedding[None, :]],
+        axis=0
+    )
+
+    tsne = TSNE(
+        n_components=2,
+        random_state=tsne_seed,
+        init="pca",
+        learning_rate="auto",
+        perplexity=min(30, steps - 1)
+    )
+
+    X_2d = tsne.fit_transform(X)
+
+    traj_2d = X_2d[:-1]
+    gt_2d   = X_2d[-1:]
+
+    # ===== 3. plot =====
+    plt.figure(figsize=(6, 6))
+
+    plt.scatter(
+        traj_2d[:, 0],
+        traj_2d[:, 1],
+        c="blue",
+        s=30,
+        alpha=0.7,
+        label="Embedding Trajectory"
+    )
+
+    plt.plot(
+        traj_2d[:, 0],
+        traj_2d[:, 1],
+        c="blue",
+        alpha=0.3
+    )
+
+    # ===== 4. add reverse step index =====
+    for i in range(steps):
+        step_id = steps - 1 - i   # 倒序编号
+        plt.text(
+            traj_2d[i, 0],
+            traj_2d[i, 1],
+            str(step_id),
+            fontsize=8,
+            color="black",
+            alpha=0.8
+        )
+
+    # ground truth
+    plt.scatter(
+        gt_2d[:, 0],
+        gt_2d[:, 1],
+        c="red",
+        s=90,
+        marker="*",
+        label="Ground Truth"
+    )
+
+    plt.legend()
+    plt.axis("off")
+    plt.title("Single Item Embedding Learning Trajectory")
+
+    os.makedirs(f"./results/figures/{dataset_name}/", exist_ok=True)
+    plt.savefig(f"./results/figures/{dataset_name}/{model_name}_{save_fig_name}", dpi=300)
+    plt.close()
+
+
 class RecMetrics:
     def __init__(self, topk=[10, 20, 50], multicore=True, num_cores=28):
         self.topk = topk 

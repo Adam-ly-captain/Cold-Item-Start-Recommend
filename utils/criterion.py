@@ -241,10 +241,11 @@ def uniformity(x):
 
 
 def l2_regularization(model):
-    l2_loss = []
-    for name, parameters in model.named_parameters(): 
-        l2_loss.append((parameters ** 2).sum() / 2.0)
-    return sum(l2_loss)
+    l2_loss = 0.0
+    for name, param in model.named_parameters():
+        if param.requires_grad:
+            l2_loss += (param ** 2).sum() / 2.0
+    return l2_loss
 
 
 def l2_reg_norm(reg, *args):

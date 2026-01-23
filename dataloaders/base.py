@@ -951,6 +951,20 @@ class WarmColdEndToEndForColdItemStartDataset(BackBoneWarmColdEndToEndDataset):
 
     def get_train_data_size(self):
         return len(self.train_item_list)
+    
+    
+class WarmColdEndToEndForColdItemStartIdsDataset(BackBoneWarmColdEndToEndDataset):
+    def __init__(self, dataset_type="train", **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+        
+    def get_train_sample(self, index):
+        # result tuple: (warm_item_id, side_info)
+        cold_item_id = self.cold_item_list[index]
+        side_info = self.get_items_feature_tensor(cold_item_id)[0]
+        return (cold_item_id, side_info)
+
+    def get_train_data_size(self):
+        return len(self.cold_item_list)
         
         
 class RLBackBoneWarmColdEndToEndDataset(BackBoneWarmColdEndToEndDataset):

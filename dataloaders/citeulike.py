@@ -14,7 +14,8 @@ from .base import (
     WarmColdEndToEndForColdItemStartDataset,
     BackBoneWarmColdEndToEndDataset,
     ColdItemStartEndToEndDataLoader,
-    BackBoneBPRLossEvalDataset
+    BackBoneBPRLossEvalDataset,
+    WarmColdEndToEndForColdItemStartIdsDataset
 )
 
 
@@ -138,3 +139,8 @@ class CiteULikeSelfContrastDataLoader(SelfContrastDataLoader):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn, **kwargs)
+        
+
+class CiteULikeWarmColdEndToEndForColdItemStartIdsDataset(WarmColdEndToEndForColdItemStartIdsDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)

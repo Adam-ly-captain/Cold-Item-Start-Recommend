@@ -423,8 +423,8 @@ class RankingRecommendTrainer(RecommendTrainer):
         return metrics_dict[self.early_stop_eval_metric][topk_idx]
 
     def test_best_model(self, topk_idx=0):
-        best_model = self.rec_model.load(self.best_model_path)
-        metrics = self.test(model=best_model)
+        self.rec_model.load(self.best_model_path)
+        metrics = self.test()
         self.save_best_metrics(metrics, mode="test")
         return self.get_early_stop_eval_metrics(metrics, topk_idx=topk_idx)
         
@@ -909,10 +909,11 @@ class WarmColdEndToEndTrainer(RankingRecommendTrainer):
         return False
 
     def get_eval_metrics(self, metrics_dict):
-        if "bwc" in self.args["task"] or "rl" in self.args["task"]:
+        if ("bwc" in self.args["task"] or "rl" in self.args["task"]) and ("DDIM" not in self.args["model"] and "DDPM" not in self.args["model"]):
             metrics = metrics_dict.get("cold")  # use cold mode to early stopping
         else:
             metrics = metrics_dict.get("overall")  # use overall mode to early stopping
+        # metrics = metrics_dict.get("overall")
         return metrics
 
     def get_early_stop_eval_metrics(self, metrics_dict, topk_idx=0):

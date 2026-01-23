@@ -5,6 +5,7 @@ PyTorch implementation migrated from official TensorFlow version.
 Reference: DMCIR/src/DMCIR.py
 """
 from .base import ColdItemStartModel, MLP, BaseComponent
+from utils.metrics import plot_single_item_embedding_trajectory
 from utils.criterion import *
 
 import torch.nn as nn
@@ -568,6 +569,7 @@ class DMCIR(ColdItemStartModel):
         dropout_indicator = torch.zeros(num_items, device=self.device)
 
         # Reverse diffusion
+        embedding_list = [x_t[0].cpu().tolist()]
         for t in range(self.T, 0, -1):
             if t > 1:
                 noise = torch.randn_like(x_t, device=self.device)
@@ -585,9 +587,11 @@ class DMCIR(ColdItemStartModel):
             if self.lb_type == 0:
                 x_t = self.ddpm_util.p_sample_eps_lb(x_t, t, predictions, noise, clip=clip)
             else:
-                x_t = self.ddpm_util.p_sample_x0_lb(x_t, t, predictions, noise, clip=clip)
+                x_t = self.ddpm_util.p_sample_x0_lb(x_t, t, predictions, noise, clip=clip)\
+            
+            embedding_list.append(x_t[0].cpu().tolist())
 
-        return x_t
+        return x_t, embedding_list
 
     @torch.no_grad()
     def gen_cold_item_embeddings(self, num_samples=1):
@@ -604,6 +608,7 @@ class DMCIR(ColdItemStartModel):
         for _ in range(num_samples):
             # Process in batches to avoid OOM
             all_embeddings = []
+            is_save = False
             for batch_idx in tqdm.tqdm(range(math.ceil(len(self.cold_items) / self.sample_batch_size)),
                                        desc="Generating cold item embeddings"):
                 start_idx = batch_idx * self.sample_batch_size
@@ -611,9 +616,20 @@ class DMCIR(ColdItemStartModel):
                 batch_items = self.cold_items[start_idx:end_idx]
 
                 item_content = self.all_feature[batch_items].to(self.device)
-                batch_emb = self.generate(item_content)
+                batch_emb, emb_list = self.generate(item_content)
                 all_embeddings.append(batch_emb)
+                if not is_save:
+                    emb_list_res = emb_list
+                    cold_item_id = batch_items[0]
+                    is_save = True
 
+            plot_single_item_embedding_trajectory(
+                item_embedding_list=emb_list_res, 
+                gt_embedding=self.all_items_emb[cold_item_id].cpu(), 
+                save_fig_name=f"recon_item_trajectory_{self.lb_type}", 
+                dataset_name=self.args["dataset"], 
+                model_name=self.args["model"]
+            )
             sample_embeddings = torch.cat(all_embeddings, dim=0)
             sample_list.append(sample_embeddings)
 

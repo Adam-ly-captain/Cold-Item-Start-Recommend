@@ -1,6 +1,8 @@
 from .base import ColdItemStartModel, MLP, BaseComponent, ColdItemStartPipelineModel
+from utils.metrics import plot_single_item_embedding_trajectory
 from utils.criterion import *
 
+import numpy as np
 import torch.nn as nn
 import torch
 import math
@@ -191,7 +193,12 @@ class DiffusionBlock(nn.Module):  # Residual Block
         )
 
     def forward(self, x, cond):
-        h = self.norm(x)
+        if len(x.shape) > 2:
+            h = x.transpose(1, 2)      # [B, 256, 16]
+            h = self.norm(h)           # BN over embedding dim
+            h = h.transpose(1, 2)      # back to [B, 16, 256]
+        else:
+            h = self.norm(x)
         h = torch.cat([h, cond], dim=-1)
         return x + self.fc(h)
     
@@ -215,6 +222,269 @@ class DiffusionBlockV2(nn.Module):  # Residual Block
         # h = torch.cat([h, cond], dim=-1)
         h = self.h_proj(h) + self.cond_proj(cond)
         return x + self.fc(h)
+    
+    
+class DiTPriorBlock(nn.Module):
+    def __init__(self, hidden_dim, latent_dim):
+        super().__init__()
+        self.norm = nn.LayerNorm(hidden_dim)
+
+        self.mlp = nn.Sequential(
+            nn.Linear(hidden_dim, hidden_dim * 2),
+            nn.ReLU(),
+            nn.Linear(hidden_dim * 2, hidden_dim)
+        )
+
+        # 把 (p_mu, p_logvar) → gamma, beta
+        self.prior_proj = nn.Sequential(
+            nn.Linear(latent_dim * 2, hidden_dim * 2),
+            nn.Tanh()   # ⚠️ 非常重要：约束 scale
+        )
+
+    def forward(self, h, p_mu, p_logvar):
+        h_norm = self.norm(h)
+
+        prior = torch.cat([p_mu, p_logvar], dim=-1)
+        gamma, beta = self.prior_proj(prior).chunk(2, dim=-1)
+
+        h_mod = h_norm * (1 + gamma) + beta
+        return h + self.mlp(h_mod)
+
+
+class CrossAttention(BaseComponent):
+    def __init__(self, dim, num_heads=2, dropout=0.0):
+        super().__init__()
+        assert dim % num_heads == 0
+
+        self.dim = dim
+        self.num_heads = num_heads
+        self.head_dim = dim // num_heads
+        self.scale = self.head_dim ** -0.5
+
+        self.to_q = nn.Linear(dim, dim, bias=False)
+        self.to_k = nn.Linear(dim, dim, bias=False)
+        self.to_v = nn.Linear(dim, dim, bias=False)
+
+        self.out_proj = nn.Linear(dim, dim)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, t_emb, c_emb):
+        """
+        t_emb: (B, D)
+        c_emb: (B, D) or (B, N, D)
+        """
+        B, D = t_emb.shape
+
+        if c_emb.dim() == 2:
+            c_emb = c_emb.unsqueeze(1)  # (B, 1, D)
+
+        # Q: time, K/V: content
+        q = self.to_q(t_emb).view(B, 1, self.num_heads, self.head_dim)
+        k = self.to_k(c_emb).view(B, -1, self.num_heads, self.head_dim)
+        v = self.to_v(c_emb).view(B, -1, self.num_heads, self.head_dim)
+
+        # (B, H, 1, Dh)
+        q = q.permute(0, 2, 1, 3)
+        k = k.permute(0, 2, 1, 3)
+        v = v.permute(0, 2, 1, 3)
+
+        # attention
+        attn = torch.matmul(q, k.transpose(-2, -1)) * self.scale
+        attn = F.softmax(attn, dim=-1)
+        attn = self.dropout(attn)
+
+        out = torch.matmul(attn, v)  # (B, H, 1, Dh)
+        out = out.permute(0, 2, 1, 3).reshape(B, D)
+
+        return self.out_proj(out)
+
+
+class TimePyramidCondition(BaseComponent):
+    """
+    时间金字塔条件模块：根据去噪阶段动态调整 content condition 的粒度
+
+    核心思想：
+    - 高噪声阶段（t大）：使用粗粒度/全局语义信息
+    - 低噪声阶段（t小）：使用细粒度/局部细节信息
+
+    Args:
+        content_dim: content 特征维度
+        cond_dim: 输出条件维度
+        num_levels: 金字塔层数（不同粒度的数量）
+        T: 总时间步数
+        mode: 'hard' 硬编码选择 | 'soft' 软加权 | 'gated' 门控动态学习
+    """
+    def __init__(
+        self,
+        content_dim: int,
+        cond_dim: int,
+        num_levels: int = 3,
+        T: int = 1000,
+        mode: str = 'soft'
+    ):
+        super().__init__()
+        self.content_dim = content_dim
+        self.cond_dim = cond_dim
+        self.num_levels = num_levels
+        self.T = T
+        self.mode = mode
+
+        # 多层级 content projection heads
+        # Level 0: 最粗粒度（全局语义）
+        # Level L-1: 最细粒度（局部细节）
+        self.level_projectors = nn.ModuleList([
+            nn.Sequential(
+                nn.Linear(content_dim, cond_dim),
+                # nn.BatchNorm1d(cond_dim),
+                nn.ReLU() if i < num_levels - 1 else nn.Identity()  # 最后一层不加激活，保留细节
+            )
+            for i in range(num_levels)
+        ])
+
+        # 不同粒度的 "模糊" 程度（通过 dropout 或 pooling 模拟）
+        self.level_dropout = nn.ModuleList([
+            nn.Dropout(p=0.3 * (num_levels - 1 - i) / (num_levels - 1))  # level 0 dropout 最大
+            for i in range(num_levels)
+        ])
+
+        if mode == 'gated':
+            # 门控模式：用 t_emb 动态学习各层级权重
+            self.time_to_gate = nn.Sequential(
+                nn.Linear(cond_dim, num_levels),
+                nn.Softmax(dim=-1)
+            )
+        elif mode == 'soft':
+            # 软加权模式：基于 t 的位置计算软权重
+            pass
+        # hard 模式不需要额外参数
+
+    def _select_level_hard(self, t: torch.Tensor) -> torch.Tensor:
+        """硬编码：根据 t 直接选择某一层级"""
+        # t ∈ [0, T-1], 映射到 level ∈ [0, L-1]
+        # t 大 → level 小（粗粒度）
+        # t 小 → level 大（细粒度）
+        level = ((self.T - 1 - t.float()) / self.T * self.num_levels).long()
+        level = torch.clamp(level, 0, self.num_levels - 1)
+        return level
+
+    def _compute_soft_weights(self, t: torch.Tensor) -> torch.Tensor:
+        """软加权：计算各层级的连续权重"""
+        # 归一化 t 到 [0, 1]，t=T-1 对应 0，t=0 对应 1
+        t_normalized = (self.T - 1 - t.float()) / (self.T - 1)  # [B]
+
+        # 计算每个 level 的中心位置
+        level_centers = torch.linspace(0, 1, self.num_levels, device=t.device)  # [L]
+
+        # 用高斯核计算软权重
+        sigma = 1.0 / self.num_levels
+        # t_normalized: [B], level_centers: [L] → distances: [B, L]
+        distances = (t_normalized.unsqueeze(-1) - level_centers.unsqueeze(0)) ** 2
+        weights = torch.exp(-distances / (2 * sigma ** 2))
+        weights = weights / (weights.sum(dim=-1, keepdim=True) + 1e-8)  # 归一化
+
+        return weights  # [B, L]
+
+    def forward(self, t: torch.Tensor, c: torch.Tensor, t_emb: torch.Tensor = None) -> torch.Tensor:
+        """
+        Args:
+            t: 时间步 [B] (long tensor, 0 ~ T-1)
+            c: content 特征 [B, content_dim]
+            t_emb: 时间嵌入 [B, cond_dim]，仅 gated 模式需要
+
+        Returns:
+            c_pyramid: 金字塔条件 [B, cond_dim]
+        """
+        batch_size = c.shape[0]
+        device = c.device
+
+        # 计算所有层级的表示
+        level_outputs = []
+        for i, (proj, drop) in enumerate(zip(self.level_projectors, self.level_dropout)):
+            c_level = proj(c)
+            c_level = drop(c_level)  # 粗粒度层 dropout 更多
+            level_outputs.append(c_level)
+
+        level_outputs = torch.stack(level_outputs, dim=1)  # [B, L, cond_dim]
+
+        if self.mode == 'hard':
+            # 硬选择
+            levels = self._select_level_hard(t)  # [B]
+            # 用 gather 选择对应层级
+            levels_expanded = levels.view(batch_size, 1, 1).expand(-1, -1, self.cond_dim)
+            c_pyramid = level_outputs.gather(1, levels_expanded).squeeze(1)  # [B, cond_dim]
+
+        elif self.mode == 'soft':
+            # 软加权
+            weights = self._compute_soft_weights(t)  # [B, L]
+            c_pyramid = (weights.unsqueeze(-1) * level_outputs).sum(dim=1)  # [B, cond_dim]
+
+        elif self.mode == 'gated':
+            # 门控动态学习
+            assert t_emb is not None, "gated mode requires t_emb"
+            gate_weights = self.time_to_gate(t_emb)  # [B, L]
+            c_pyramid = (gate_weights.unsqueeze(-1) * level_outputs).sum(dim=1)  # [B, cond_dim]
+
+        else:
+            raise ValueError(f"Unknown mode: {self.mode}")
+
+        return c_pyramid
+
+
+class TimePyramidConditionV2(BaseComponent):
+    """
+    V2: 更轻量的实现，不使用多个 projection head，而是用单个 encoder + 时间调制
+
+    思路：同一个 content embedding，通过时间步控制其 "清晰度"
+    - t 大时：加更多噪声/dropout，信息更模糊
+    - t 小时：保持原样，信息更清晰
+    """
+    def __init__(
+        self,
+        content_dim: int,
+        cond_dim: int,
+        T: int = 1000,
+    ):
+        super().__init__()
+        self.content_dim = content_dim
+        self.cond_dim = cond_dim
+        self.T = T
+
+        self.content_proj = nn.Linear(content_dim, cond_dim)
+
+        # 时间调制：控制 scale 和 shift
+        self.time_modulator = nn.Sequential(
+            nn.Linear(cond_dim, cond_dim * 2),
+            nn.Tanh()  # 约束范围
+        )
+
+        # 时间相关的 dropout rate 预测
+        self.time_to_dropout = nn.Sequential(
+            nn.Linear(cond_dim, 1),
+            nn.Sigmoid()  # 输出 [0, 1] 的 dropout rate
+        )
+
+    def forward(self, t: torch.Tensor, c: torch.Tensor, t_emb: torch.Tensor) -> torch.Tensor:
+        """
+        Args:
+            t: 时间步 [B]
+            c: content [B, content_dim]
+            t_emb: 时间嵌入 [B, cond_dim]
+        """
+        c_emb = self.content_proj(c)  # [B, cond_dim]
+
+        # 时间调制
+        mod = self.time_modulator(t_emb)
+        scale, shift = mod.chunk(2, dim=-1)
+        c_modulated = c_emb * (1 + scale) + shift
+
+        # 时间相关 dropout（训练时）
+        if self.training:
+            dropout_rate = self.time_to_dropout(t_emb).squeeze(-1)  # [B]
+            # 根据 t 动态 dropout
+            mask = torch.rand_like(c_modulated) > dropout_rate.unsqueeze(-1)
+            c_modulated = c_modulated * mask / (1 - dropout_rate.unsqueeze(-1) + 1e-8)
+
+        return c_modulated
 
 
 class DiffusionMLP(BaseComponent):
@@ -243,6 +513,11 @@ class DiffusionMLP(BaseComponent):
             # DiffusionBlockV2(hidden_dim, cond_dim)
             for _ in range(num_layers)
         ])
+        # self.mlp = nn.Sequential(
+        #     nn.Linear(hidden_dim + cond_dim, block_hidden_dim),
+        #     nn.ReLU(),
+        #     nn.Linear(block_hidden_dim, hidden_dim)
+        # )
         # self.cond_gate = nn.Sequential(
         #     nn.Linear(cond_dim, 2),
         #     nn.Sigmoid()
@@ -250,46 +525,76 @@ class DiffusionMLP(BaseComponent):
         # self.self_attn = nn.MultiheadAttention(cond_dim, num_heads=4, batch_first=True)
         # self.z_decoder = nn.Linear(emb_dim + dc_dim, cond_dim)
         
-                # 时间调制：控制 z 的影响力（早期去噪时 z 更重要）
-        self.time_gate = nn.Sequential(
-            nn.Linear(cond_dim, cond_dim),
-            nn.Sigmoid()
-        )
+        # 时间调制：控制 z 的影响力（早期去噪时 z 更重要）
+        # self.time_gate = nn.Sequential(
+        #     nn.Linear(cond_dim, 1),
+        #     nn.Sigmoid()
+        # )
+        # self.ct_encoder = nn.Linear(cond_dim * 2, cond_dim)
+        
+        # self.cross_attn = CrossAttention(dim=cond_dim)
         
         # c 和 z 的双线性交互
-        self.cz_bilinear = nn.Bilinear(cond_dim, cond_dim, cond_dim)
+        # self.cz_bilinear = nn.Bilinear(cond_dim, cond_dim, cond_dim)
         
-        # 最终条件融合
-        self.cond_fusion = nn.Sequential(
-            nn.Linear(cond_dim * 2, cond_dim),
-            nn.LayerNorm(cond_dim),
-            nn.GELU()
-        )
+        # # 最终条件融合
+        # self.cond_fusion = nn.Sequential(
+        #     nn.Linear(cond_dim * 2, cond_dim),
+        #     nn.LayerNorm(cond_dim),
+        #     nn.GELU()
+        # )
+        # self.prior_block = DiTPriorBlock(hidden_dim=hidden_dim, latent_dim=dc_dim)
+        # self.prior_eps_proj = nn.Sequential(
+        #     nn.Linear(emb_dim + hidden_dim, hidden_dim),
+        #     nn.GELU(),
+        #     nn.Linear(hidden_dim, emb_dim)
+        # )
+        self.content_mlp_2 = nn.Linear(content_dim, cond_dim)
         self.output_proj = nn.Linear(hidden_dim, emb_dim)
 
-    def forward(self, x, t, c, z):
+    def forward(self, x, t, c, z=None, p_mu=None, p_logvar=None, cvae_emb=None):
         # classifier-free guidance friendly
+        # print(z.std(), z.mean())
         if c is None:
             c = torch.zeros(x.size(0), self.content_mlp.in_features, device=x.device)
 
         t_emb = self.time_mlp(t)
         c_emb = self.content_mlp(c)
-        z_emb = self.z_mlp(z)  # prior latent space
+        cond = t_emb + c_emb
+        # c_emb_2 = self.content_mlp_2(c)
+        # ct_emb = self.ct_encoder(torch.concat([c_emb, t_emb], dim=-1))
+        # gated = self.time_gate(t_emb)
+        # cond = t_emb + gated * c_emb + (1 - gated) * ct_emb
+        # cond = t_emb + c_emb + c_emb_2
+        # cond = torch.cat([
+        #     t_emb, c_emb,
+        #     t_emb * c_emb,
+        # ], dim=-1)
+        # z_emb = self.z_mlp(cvae_emb)
+        # if z is not None:
+        #     z_emb = self.z_mlp(z)  # prior latent space
+        # cond = torch.concat([t_emb, c_emb, self.cross_attn(t_emb, c_emb)], dim=-1)
+        
+        # 简单融合：直接拼接
+        # item_content_enhanced = torch.cat([item_content, z], dim=-1)
         
         # 1. 时间门控：控制 z 的影响力
-        gate = self.time_gate(t_emb)  # [B, cond_dim], 值在 [0, 1]
-        z_gated = z_emb * gate        # 时间步大时 z 影响更大
+        # gate = self.time_gate(t_emb)  # [B, cond_dim], 值在 [0, 1]
+        # z_gated = z_emb * gate        # 时间步大时 z 影响更大
+        # cond = t_emb + c_emb + z_gated
         
+        # cond = torch.concat([t_emb, c_emb, z_gated], dim=-1)
         # 2. c 和 z 的交互
-        cz_interact = self.cz_bilinear(c_emb, z_gated)  # 双线性交互
+        # cz_interact = self.cz_bilinear(c_emb, z_gated)  # 双线性交互
         
         # 3. 融合所有条件
-        cond = t_emb + cz_interact
+        # cond = torch.concat([t_emb, cz_interact], dim=-1)
         # cond = self.cond_fusion(cond)
         
         # z_recon = torch.concat([c_emb, z_emb], dim=-1)
         # prior = self.z_decoder(z_recon)
-        # cond = t_emb + prior
+        # cz_interact = self.cz_bilinear(c_emb, prior)  # 双线性交互
+        # cond = t_emb + cz_interact
         
         # dc_emb = self.dc_mlp(dc)
         # cond_weights = self.cond_gate(t_emb)
@@ -317,10 +622,26 @@ class DiffusionMLP(BaseComponent):
         #     c_emb * dc_emb,
         #     dc_emb * t_emb
         # ], dim=-1)
+        # h_cz = self.input_proj(x)
+        # for block in self.blocks:
+        #     h_cz = block(h_cz, cond)
+        #     if p_mu is not None and p_logvar is not None:
+        #         h_cz = self.prior_block(h_cz, p_mu, p_logvar)
+
+        # cond = torch.concat([t_emb, c_emb, z_gated], dim=-1)
         h = self.input_proj(x)
         for block in self.blocks:
             h = block(h, cond)
-
+        
+        # h = self.mlp(torch.concat([h, cond], dim=-1))
+            # if p_mu is not None and p_logvar is not None:
+            #     h = self.prior_block(h, p_mu, p_logvar)
+        
+        # h = h + self.time_gate(t_emb) * z_emb
+        
+        # if p_mu is not None:
+        #     print(f"p_mu mean: {p_mu.mean():.4f}, std: {p_mu.std():.4f}")  # 检查值是否合理
+        #     print(f"gate mean: {gate.mean():.4f}")  # 时间门控值
         return self.output_proj(h)
     
 
@@ -364,8 +685,128 @@ class DiffusionMLPV2(BaseComponent):
 
         fusion = self.blocks(torch.concat([t_emb, c_emb, h], dim=-1))
         return self.output_proj(fusion)
-    
-    
+
+
+class DiffusionMLPPyramid(BaseComponent):
+    """
+    带时间金字塔条件的 DiffusionMLP
+
+    集成 TimePyramidCondition，根据去噪阶段动态调整 content 的粒度
+    """
+    def __init__(
+        self,
+        emb_dim,                  # item embedding dim
+        hidden_dim,               # hidden dim
+        time_emb_dim,
+        content_dim,
+        dc_dim=64,
+        cond_dim=64,
+        num_layers=3,
+        block_hidden_dim=None,
+        # pyramid 参数
+        num_levels=3,
+        T=1000,
+        pyramid_mode='soft',      # 'hard', 'soft', 'gated'
+    ):
+        super().__init__()
+        self.T = T
+
+        self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+
+        # 使用金字塔条件替代简单的 content_mlp
+        self.content_pyramid = TimePyramidCondition(
+            content_dim=content_dim,
+            cond_dim=cond_dim,
+            num_levels=num_levels,
+            T=T,
+            mode=pyramid_mode
+        )
+
+        self.input_proj = nn.Linear(emb_dim, hidden_dim)
+        self.blocks = nn.ModuleList([
+            DiffusionBlock(hidden_dim, cond_dim, block_hidden_dim)
+            for _ in range(num_layers)
+        ])
+        self.output_proj = nn.Linear(hidden_dim, emb_dim)
+
+    def forward(self, x, t, c, z=None, p_mu=None, p_logvar=None, cvae_emb=None):
+        if c is None:
+            c = torch.zeros(x.size(0), self.content_pyramid.content_dim, device=x.device)
+
+        t_emb = self.time_mlp(t)
+
+        # 金字塔条件：根据时间步选择不同粒度的 content 表示
+        c_emb = self.content_pyramid(t, c, t_emb)
+
+        cond = t_emb + c_emb
+
+        h = self.input_proj(x)
+        for block in self.blocks:
+            h = block(h, cond)
+
+        return self.output_proj(h)
+
+
+class DiffusionMLPPyramidV2(BaseComponent):
+    """
+    V2: 每层 block 使用不同粒度的 content condition
+
+    更激进的设计：浅层用粗粒度，深层用细粒度
+    类似于 U-Net 的跳跃连接思想
+    """
+    def __init__(
+        self,
+        emb_dim,
+        hidden_dim,
+        time_emb_dim,
+        content_dim,
+        dc_dim=64,
+        cond_dim=64,
+        num_layers=3,
+        block_hidden_dim=None,
+        T=1000,
+    ):
+        super().__init__()
+        self.num_layers = num_layers
+        self.T = T
+
+        self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+
+        # 每层一个 content projector，从粗到细
+        self.layer_content_projs = nn.ModuleList([
+            nn.Sequential(
+                nn.Linear(content_dim, cond_dim),
+                nn.BatchNorm1d(cond_dim),
+                nn.GELU() if i < num_layers - 1 else nn.Identity(),
+                nn.Dropout(p=0.1 * (num_layers - 1 - i) / max(num_layers - 1, 1))  # 浅层 dropout 大
+            )
+            for i in range(num_layers)
+        ])
+
+        self.input_proj = nn.Linear(emb_dim, hidden_dim)
+        self.blocks = nn.ModuleList([
+            DiffusionBlock(hidden_dim, cond_dim, block_hidden_dim)
+            for _ in range(num_layers)
+        ])
+        self.output_proj = nn.Linear(hidden_dim, emb_dim)
+
+    def forward(self, x, t, c, z=None, p_mu=None, p_logvar=None, cvae_emb=None):
+        if c is None:
+            batch_size = x.size(0)
+            c = torch.zeros(batch_size, self.layer_content_projs[0][0].in_features, device=x.device)
+
+        t_emb = self.time_mlp(t)
+        h = self.input_proj(x)
+
+        for i, (block, c_proj) in enumerate(zip(self.blocks, self.layer_content_projs)):
+            # 每层使用不同粒度的 content condition
+            c_emb_i = c_proj(c)
+            cond_i = t_emb + c_emb_i
+            h = block(h, cond_i)
+
+        return self.output_proj(h)
+
+
 class DiffusionMLPV3(BaseComponent):
     def __init__(
         self,
@@ -701,7 +1142,7 @@ class DisDDIMCVAE(ColdItemStartModel):
         super().__init__(model_name, dataset_config, model_config, **kwargs)
         
         self.latent_dim     = self.model_config.get("cave_latent_dim", [64, 64])
-        self.kl_loss_weight = float(self.model_config.get("cvae_kl_loss_weight", 1.0))
+        self.kl_loss_weight = float(self.model_config.get("cvae_kl_loss_weight", 1e-3))
         self.std_weight     = float(self.model_config.get("cvae_std_weight", 1.0))
 
     def _build(self):
@@ -710,10 +1151,12 @@ class DisDDIMCVAE(ColdItemStartModel):
         # posterior net
         self.q_encoder = MLP(
             input_dim=self.emb_dim + self.side_info_dim,
+            # input_dim=self.side_info_dim,
             hidden_dim=self.latent_dim,
             output_dim=self.latent_dim[-1] * 2,  # mean and logvar
+            # output_dim=self.latent_dim[-1],  # AE
             act_class=nn.ReLU,
-            use_bn=True
+            use_bn=False
         )
         
         # prior net
@@ -722,15 +1165,16 @@ class DisDDIMCVAE(ColdItemStartModel):
             hidden_dim=self.latent_dim,
             output_dim=self.latent_dim[-1] * 2,  # mean and logvar
             act_class=nn.ReLU,
-            use_bn=True
+            use_bn=False
         )
 
         self.decoder = MLP(
             input_dim=self.latent_dim[-1] + self.side_info_dim,
+            # input_dim=self.latent_dim[-1],
             hidden_dim=self.latent_dim,
             output_dim=self.emb_dim,
             act_class=nn.ReLU,
-            use_bn=True
+            use_bn=False
         )
         
         return self
@@ -742,11 +1186,13 @@ class DisDDIMCVAE(ColdItemStartModel):
 
     def loss(self, x, side_info):
         h = self.q_encoder(torch.cat([x, side_info], dim=-1))
+        # h = self.q_encoder(side_info)
         q_mu, q_logvar = h.chunk(2, dim=-1)
         p_mu, p_logvar = self.p_encoder(side_info).chunk(2, dim=-1)
         z_q = self.reparameterize(q_mu, q_logvar)
         kl_loss = kl_divergence_gaussian_v2(q_mu, q_logvar, p_mu, p_logvar) * self.kl_loss_weight
         recon = self.decoder(torch.cat([z_q, side_info], dim=-1))
+        # recon = self.decoder(h)
         recon_loss = mse_cold_items(recon, x)
 
         return {
@@ -757,16 +1203,69 @@ class DisDDIMCVAE(ColdItemStartModel):
 
     def latent_rep(self, side_info):
         h = self.p_encoder(side_info)
+        # h = self.q_encoder(side_info)
         p_mu, p_logvar = h.chunk(2, dim=-1)
-        z_p = self.reparameterize(p_mu, p_logvar, std_weight=1e-2)
-        return z_p
+        z_p = self.reparameterize(p_mu, p_logvar, std_weight=1.0)
+        return z_p, p_mu, p_logvar
 
     def forward(self, side_info):
         h = self.p_encoder(side_info)
+        # h = self.q_encoder(side_info)
         p_mu, p_logvar = h.chunk(2, dim=-1)
         z_p = self.reparameterize(p_mu, p_logvar, std_weight=self.std_weight)
         recon = self.decoder(torch.cat([z_p, side_info], dim=-1))
-        return recon, z_p
+        # recon = self.decoder(h)
+        return recon
+
+
+class SoftMoEContentEncoder(BaseComponent):
+    def __init__(self, dim, hidden_dim, num_experts=4):
+        super().__init__()
+        self.experts = nn.ModuleList([
+            nn.Linear(dim, hidden_dim) for _ in range(num_experts)
+        ])
+        self.router = nn.Sequential(
+            nn.Linear(dim, num_experts),
+            nn.Softmax(dim=-1)
+        )
+
+    def forward(self, x):
+        weights = self.router(x)   # [B, K]
+        outputs = torch.stack(
+            [e(x) for e in self.experts], dim=1
+        )                           # [B, K, D]
+        return (weights.unsqueeze(-1) * outputs).sum(dim=1)
+    
+    
+class ContentZMoE(nn.Module):
+    def __init__(self, content_dim, z_dim, hidden_dim, num_experts=4):
+        super().__init__()
+
+        # experts：大多数只看 content
+        self.content_experts = nn.ModuleList([
+            nn.Linear(content_dim, hidden_dim)
+            for _ in range(num_experts - 1)
+        ])
+
+        # 只有 1 个 expert 看 z
+        self.z_expert = nn.Linear(z_dim, hidden_dim)
+
+        # router 只看 content（非常关键）
+        self.router = nn.Sequential(
+            nn.Linear(content_dim, num_experts),
+            nn.Softmax(dim=-1)
+        )
+
+    def forward(self, content, z):
+        weights = self.router(content)  # [B, K]
+
+        outputs = []
+        for e in self.content_experts:
+            outputs.append(e(content))
+        outputs.append(self.z_expert(z.detach()))  # z detach！
+
+        outputs = torch.stack(outputs, dim=1)  # [B, K, D]
+        return (weights.unsqueeze(-1) * outputs).sum(dim=1)
 
 
 class DisDDIM(ColdItemStartPipelineModel):
@@ -800,7 +1299,7 @@ class DisDDIM(ColdItemStartPipelineModel):
         self.ss_loss_weight      = float(self.model_config.get("ss_loss_weight", 0.0))
         self.l2_reg_weight       = float(self.model_config.get("l2_reg_weight", 0.0))
         self.cf_tau              = float(self.model_config.get("cf_tau", 0.5))
-        self.cf_nce_weight       = float(self.model_config.get("cf_nce_weight", 1.0))
+        self.cf_nce_weight       = float(self.model_config.get("cf_nce_weight", 0.0))
         self.cf_bpr_weight       = float(self.model_config.get("cf_bpr_weight", 0.0))
         self.al_loss_weight_dict = self.model_config.get("al_loss", {})
         self.al_loss_weight      = float(self.al_loss_weight_dict.get("al_loss_weight", 0.0))
@@ -808,6 +1307,13 @@ class DisDDIM(ColdItemStartPipelineModel):
         self.ranking_loss_weight = float(self.al_loss_weight_dict.get("ranking_loss_weight", 0.0))
         self.ida_loss_weight     = float(self.al_loss_weight_dict.get("ida_loss_weight", 0.0))
         self.uni_loss_weight     = float(self.model_config.get("uni_loss_weight", 0.0))
+        self.rank_loss_weight    = float(self.model_config.get("rank_loss_weight", 0.0))
+        self.kl_loss_weight      = float(self.model_config.get("kl_loss_weight", 0.000))
+        self.cos_loss_weight     = float(self.model_config.get("cos_loss_weight", 0.0))
+        self.tra_loss_weight     = float(self.model_config.get("tra_loss_weight", 0))
+        self.norm_mae_loss_weight= float(self.model_config.get("norm_mae_loss_weight", 0.0000))
+        
+        self.noise_scale = 2.5
 
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
@@ -854,6 +1360,20 @@ class DisDDIM(ColdItemStartPipelineModel):
             block_hidden_dim=self.block_hidden_dim
         )
         
+        # self.net = DiffusionMLPPyramidV2(
+        #     emb_dim=self.backbone_emb_dim, 
+        #     hidden_dim=self.mlp_latent_dim, 
+        #     time_emb_dim=self.time_emb_dim, 
+        #     content_dim=self.side_info_dim, 
+        #     dc_dim=self.dc_output_dim,
+        #     # content_dim=self.side_info_dim + self.backbone_emb_dim, 
+        #     cond_dim=self.cond_dim, 
+        #     num_layers=self.num_mlp_layers,
+        #     block_hidden_dim=self.block_hidden_dim,
+        #     T=self.T
+        # )
+        
+        
         # self.cond_encoder = DisDDIMDistanceCondition(
         #     model_config=self.model_config,
         #     dataset_config=self.dataset_config,
@@ -861,12 +1381,18 @@ class DisDDIM(ColdItemStartPipelineModel):
         # )
         # self.pipeline_models.append(self.cond_encoder)
         
-        self.latent_encoder = DisDDIMCVAE(
-            model_config=self.model_config,
-            dataset_config=self.dataset_config,
-            **self.args
-        )
-        self.pipeline_models.append(self.latent_encoder)
+        # self.latent_encoder = DisDDIMCVAE(
+        #     model_config=self.model_config,
+        #     dataset_config=self.dataset_config,
+        #     **self.args
+        # )
+        # self.pipeline_models.append(self.latent_encoder)
+        
+        # self.moe = ContentZMoE(
+        #     content_dim=self.side_info_dim,
+        #     z_dim=self.backbone_emb_dim,
+        #     hidden_dim=self.side_info_dim
+        # )
     
     def get_index_from_list(self, vals, time_step, x_shape):
         """
@@ -876,8 +1402,8 @@ class DisDDIM(ColdItemStartPipelineModel):
         batch_size = time_step.shape[0]
         out = vals.gather(-1, time_step)
         return out.reshape(batch_size, *((1,) * (len(x_shape) - 1))).to(time_step.device)
-    
-    def denoise_x_step(self, x_t, t, t_next, item_content):
+
+    def denoise_x_step(self, x_t, t, t_next, item_content, eta=0.0):
         x_0 = self.forward(x_t, t, item_content)
         if t_next[0].item() < 0:
             return x_0
@@ -887,11 +1413,58 @@ class DisDDIM(ColdItemStartPipelineModel):
 
         eps = (x_t - torch.sqrt(alpha_t) * x_0) / torch.sqrt(1 - alpha_t)
 
+        # DDIM variance
+        sigma_t = (
+            eta
+            * torch.sqrt((1 - alpha_t / alpha_next) * (1 - alpha_next) / (1 - alpha_t))
+        )
+
+        noise = torch.randn_like(x_t)
+
         x_next = (
             torch.sqrt(alpha_next) * x_0
-            + torch.sqrt(1 - alpha_next) * eps
+            + torch.sqrt(1 - alpha_next - sigma_t ** 2) * eps
+            + sigma_t * noise
         )
         return x_next
+    
+    # def denoise_x_step(self, x_t, t, t_next, item_content):
+    #     x_0 = self.forward(x_t, t, item_content)
+    #     if t_next[0].item() < 0:
+    #         return x_0
+
+    #     alpha_t = self.get_index_from_list(self.alphas_cumprod, t, x_t.shape)
+    #     alpha_next = self.get_index_from_list(self.alphas_cumprod, t_next, x_t.shape)
+
+    #     eps = (x_t - torch.sqrt(alpha_t) * x_0) / torch.sqrt(1 - alpha_t)
+
+    #     x_next = (
+    #         torch.sqrt(alpha_next) * x_0
+    #         + torch.sqrt(1 - alpha_next) * eps
+    #     )
+    #     return x_next
+    
+    # def denoise_x_step(self, x_t, t, t_next, item_content):
+    #     """
+    #     DDIM-style denoising with CVAE prior
+    #     """
+    #     x_0_pred = self.forward(x_t, t, item_content)
+
+    #     if t_next[0].item() < 0:
+    #         return x_0_pred
+
+    #     alpha_next = self.get_index_from_list(
+    #         self.alphas_cumprod, t_next, x_t.shape
+    #     )
+
+    #     # fixed CVAE prior noise
+    #     z_prior, _, _ = self.latent_encoder.latent_rep(item_content)
+
+    #     x_next = (
+    #         torch.sqrt(alpha_next) * x_0_pred
+    #         + torch.sqrt(1 - alpha_next) * z_prior
+    #     )
+    #     return x_next
     
     def denoise_v_step(self, x_t, t, t_next, item_content):
         # v prediction
@@ -943,9 +1516,15 @@ class DisDDIM(ColdItemStartPipelineModel):
 
     def recon_cold_item_embedding(self):
         # Generate cold item embeddings
+        target_item_id = self.cold_items[1]
         for batch_idx in tqdm.tqdm(range(math.ceil(len(self.cold_items) / self.sample_batch_size)), desc="Sampling cold item embeddings"):
-            item_content = self.all_feature[self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]].to(self.device)
+            cold_items_ids = self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]
+            item_content = self.all_feature[cold_items_ids].to(self.device)
             x = torch.randn(item_content.shape[0], self.backbone_emb_dim).to(self.device)
+            if target_item_id in cold_items_ids:
+                idx = np.where(cold_items_ids == target_item_id)[0][0]
+                embedding_list = [x[idx].cpu().tolist()]
+                cold_item_id = cold_items_ids[0]
             timesteps = torch.linspace(self.T - 1, 0, steps=self.S).long()
             for i in range(len(timesteps) - 1):
                 t_val = timesteps[i]
@@ -958,12 +1537,21 @@ class DisDDIM(ColdItemStartPipelineModel):
                     x = self.denoise_x_step(x, t, t_next, item_content)
                 elif self.lb_type == 2:
                     x = self.denoise_v_step(x, t, t_next, item_content)
+                if target_item_id in cold_items_ids:
+                    embedding_list.append(x[idx].cpu().tolist())
             if batch_idx == 0:
                 all_cold_item_embeddings = x
             else:
                 all_cold_item_embeddings = torch.cat((all_cold_item_embeddings, x), dim=0)
 
         assert all_cold_item_embeddings.shape[0] == len(self.cold_items), "Sampled cold item embeddings size mismatch!"
+        plot_single_item_embedding_trajectory(
+            item_embedding_list=embedding_list, 
+            gt_embedding=self.all_items_emb[cold_item_id].cpu(), 
+            save_fig_name=f"recon_item_trajectory_{self.lb_type}", 
+            dataset_name=self.args["dataset"], 
+            model_name=self.args["model"]
+        )
         return all_cold_item_embeddings
     
     def loss_x(self, users, pos_items, neg_items):
@@ -976,6 +1564,7 @@ class DisDDIM(ColdItemStartPipelineModel):
         neg_item_content = self.all_feature[neg_items]
 
         noise = torch.randn_like(x_0).to(self.device)
+        # noise, _, _ = self.latent_encoder.latent_rep(item_content)  # stop from CVAE prior structure
         sqrt_alphas_cumprod_t = self.get_index_from_list(self.sqrt_alphas_cumprod, t, x_0.shape)
         sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x_0.shape)
         # mean + variance, forward process
@@ -995,6 +1584,20 @@ class DisDDIM(ColdItemStartPipelineModel):
         x_pred_loss = mse_cold_items(x_0_pred, x_0)
         loss_dict["x_pred_loss"] = x_pred_loss * self.noise_loss_weight
         total_loss += x_pred_loss
+        
+        if self.kl_loss_weight > 0:
+            alpha_t = self.get_index_from_list(self.alphas_cumprod, t, x_t.shape)
+            eps = (x_t - torch.sqrt(alpha_t) * x_0_pred) / torch.sqrt(1 - alpha_t)
+            kl_loss = mse_cold_items(eps, noise) * self.kl_loss_weight
+            loss_dict["kl_loss"] = kl_loss
+            total_loss += kl_loss
+            
+        if self.norm_mae_loss_weight > 0:
+            x_0_norm = torch.norm(x_0, dim=1, keepdim=True, p=1)
+            x_0_pred_norm = torch.norm(x_0_pred, dim=1, keepdim=True, p=1)
+            norm_mae_loss = nn.functional.mse_loss(x_0_pred_norm, x_0_norm) * self.norm_mae_loss_weight
+            loss_dict["norm_mae_loss"] = norm_mae_loss
+            total_loss += norm_mae_loss
 
         # norm alignment loss, instead of l2 norm
         if self.norm_loss_weight > 0:
@@ -1006,8 +1609,9 @@ class DisDDIM(ColdItemStartPipelineModel):
 
         # score similarity
         if self.ss_loss_weight > 0:
-            # true_pos_scores = torch.matmul(user_embedding, x_0.T)
-            # gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+            true_pos_scores = torch.matmul(user_embedding, x_0.T)
+            gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+            ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
             # mean_true_scores = true_pos_scores.mean()
             # mean_gen_scores = gen_pos_scores.mean()
             # var_true_scores = true_pos_scores.var()
@@ -1017,33 +1621,61 @@ class DisDDIM(ColdItemStartPipelineModel):
             # loss_dict["ss_loss"] = ss_var_loss + ss_mean_loss
             # total_loss += ss_var_loss + ss_mean_lossif self.ss_loss_weight > 0:
             
-            # 正样本 score
-            true_pos_scores = (user_embedding * x_0).sum(dim=-1)           # [batch]
-            gen_pos_scores  = (user_embedding * x_0_pred).sum(dim=-1)      # [batch]
+            # # 正样本 score
+            # true_pos_scores = (user_embedding * x_0).sum(dim=-1)           # [batch]
+            # gen_pos_scores  = (user_embedding * x_0_pred).sum(dim=-1)      # [batch]
             
             # 负样本 score
-            neg_x_0_flat = neg_x_0.view(neg_x_0.shape[0], -1)  # [batch, dim]
-            true_neg_scores = (user_embedding * neg_x_0_flat).sum(dim=-1)  # [batch]
+            # neg_x_0_flat = neg_x_0.view(neg_x_0.shape[0], -1)  # [batch, dim]
+            # neg_x_0_flat = neg_x_0
+            # neg_x_t = sqrt_alphas_cumprod_t.unsqueeze(-1) * neg_x_0_flat.to(self.device) + \
+            #     sqrt_one_minus_alphas_cumprod_t.unsqueeze(-1) * torch.randn_like(neg_x_0).to(self.device)
             
-            # 排序保持：正样本 score 差距应该一致
-            true_margin = true_pos_scores - true_neg_scores    # teacher 的排序差距
-            gen_margin  = gen_pos_scores - true_neg_scores     # student 的排序差距
+            # # neg_item_content_flat = neg_item_content.view(neg_item_content.shape[0], -1)
+            # neg_item_content_flat = neg_item_content
+            # neg_x_0_pred = self.forward(neg_x_t, t.unsqueeze(-1), neg_item_content_flat)
             
-            # Margin Ranking Loss：保持相对排序
-            ss_loss = F.mse_loss(gen_margin, true_margin) * self.ss_loss_weight
+            # true_neg_scores = user_embedding * neg_x_0_flat.T  # [batch]
+            # gen_neg_scores = user_embedding * neg_x_0_pred
+            
+            
+            
+            # # 排序保持：正样本 score 差距应该一致
+            # true_margin = true_pos_scores - true_neg_scores    # teacher 的排序差距
+            # gen_margin  = gen_pos_scores - true_neg_scores     # student 的排序差距
+            
+            # # Margin Ranking Loss：保持相对排序
+            # ss_loss = F.mse_loss(gen_margin, true_margin) * self.ss_loss_weight
+            # ss_loss = F.margin_ranking_loss(
+            #     gen_pos_scores,
+            #     true_neg_scores,
+            #     torch.ones_like(gen_pos_scores),
+            #     margin=0.1
+            # )
+
             loss_dict["ss_loss"] = ss_loss
             total_loss += ss_loss
 
 
-        # # embedding l2 regularization
-        # if self.l2_reg_weight > 0:
-        #     l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
-        #     loss_dict["l2_loss"] = l2_loss
-        #     total_loss += l2_loss
+        # embedding l2 regularization
+        if self.l2_reg_weight > 0:
+            # l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+            l2_loss = l2_regularization(self) * self.l2_reg_weight
+            loss_dict["l2_loss"] = l2_loss
+            total_loss += l2_loss
         
         # CF signal
         if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
-            cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+            # cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+            # neg_x_0_flat = neg_x_0.view(neg_x_0.shape[0], -1)
+            neg_x_0_flat = neg_x_0
+            neg_x_t = sqrt_alphas_cumprod_t.unsqueeze(-1) * neg_x_0_flat.to(self.device) + \
+                sqrt_one_minus_alphas_cumprod_t.unsqueeze(-1) * torch.randn_like(neg_x_0).to(self.device)
+            
+            # neg_item_content_flat = neg_item_content.view(neg_item_content.shape[0], -1)
+            neg_item_content_flat = neg_item_content
+            neg_x_0_pred = self.forward(neg_x_t, t.unsqueeze(-1), neg_item_content_flat)
+            cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0_pred, self.cf_tau) * self.cf_nce_weight
             loss_dict["cf_nce_loss"] = cf_nce_loss
             total_loss += cf_nce_loss
 
@@ -1092,6 +1724,65 @@ class DisDDIM(ColdItemStartPipelineModel):
         #     uni_loss = uniformity(x_0_pred) * self.uni_loss_weight
         #     loss_dict["uni_loss"] = uni_loss
         #     total_loss += uni_loss
+        
+        if self.rank_loss_weight > 0:
+            neg_x_0_flat = neg_x_0.view(neg_x_0.shape[0], -1)
+            true_pos = (user_embedding * x_0).sum(dim=-1)
+            true_neg = (user_embedding * neg_x_0_flat).sum(dim=-1)
+
+            # ranking direction label ∈ {0, 1}
+            rank_label = (true_pos > true_neg).float().detach()
+
+            gen_pos = (user_embedding * x_0_pred).sum(dim=-1)
+            gen_neg = (user_embedding * neg_x_0_flat).sum(dim=-1)
+
+            rank_logit = gen_pos - gen_neg
+            
+            rank_bce_loss = F.binary_cross_entropy_with_logits(
+                rank_logit,
+                rank_label
+            )
+
+            rank_bce_loss = rank_bce_loss * self.rank_loss_weight
+            loss_dict["rank_bce_loss"] = rank_bce_loss
+            total_loss += rank_bce_loss
+            
+        if self.cos_loss_weight > 0:
+            cos_loss = F.cosine_embedding_loss(x_0_pred, x_0, torch.ones(x_0.shape[0], device=self.device))
+            cos_loss = cos_loss * self.cos_loss_weight
+            loss_dict["cos_loss"] = cos_loss
+            total_loss += cos_loss
+            
+        if self.tra_loss_weight > 0:
+            # 采样两个有间隔的时间步（间隔 = T / S，对应实际采样步长）
+            step_gap = max(self.T // self.S, 10)  # 至少间隔10步，保证有差异
+            t1 = torch.randint(step_gap, self.T, (batch_size,), device=self.device)
+            t2 = t1 - step_gap  # 间隔 step_gap 步
+
+            # 使用相同的噪声，确保轨迹在同一条路径上
+            noise = torch.randn_like(x_0)
+
+            # 两个时间步的噪声样本
+            sqrt_alpha_t1 = self.get_index_from_list(self.sqrt_alphas_cumprod, t1, x_0.shape)
+            sqrt_one_minus_t1 = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t1, x_0.shape)
+            x_t1 = sqrt_alpha_t1 * x_0 + sqrt_one_minus_t1 * noise
+
+            sqrt_alpha_t2 = self.get_index_from_list(self.sqrt_alphas_cumprod, t2, x_0.shape)
+            sqrt_one_minus_t2 = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t2, x_0.shape)
+            x_t2 = sqrt_alpha_t2 * x_0 + sqrt_one_minus_t2 * noise
+
+            # 两个时间步的预测应该指向同一个目标 x_0
+            x0_pred_t1 = self.forward(x_t1, t1, item_content)
+            x0_pred_t2 = self.forward(x_t2, t2, item_content)
+
+            # 轨迹一致性：不同时间步的 x0 预测应该都接近真实 x_0
+            # 方案1：两个预测互相一致
+            tra_loss = F.mse_loss(x0_pred_t1, x0_pred_t2) * self.tra_loss_weight
+
+            # 方案2（可选）：两个预测都要接近 x_0，更强的约束
+            # tra_loss = (F.mse_loss(x0_pred_t1, x_0) + F.mse_loss(x0_pred_t2, x_0)) * self.tra_loss_weight * 0.5
+            loss_dict["tra_loss"] = tra_loss
+            total_loss += tra_loss
 
         loss_dict["loss"] = total_loss
         return loss_dict
@@ -1374,7 +2065,24 @@ class DisDDIM(ColdItemStartPipelineModel):
         if item_content is not None:
             item_content = item_content.to(self.device)
             # item_content_enhanced = self.cond_encoder(item_content)
-            item_content_enhanced = self.latent_encoder.latent_rep(item_content)
-            return self.net(x, t, item_content, item_content_enhanced)
+            
+            # z, p_mu, p_logvar = self.latent_encoder.latent_rep(item_content)
+            # cvae_emb = self.latent_encoder.decoder(torch.concat([z, item_content], dim=-1))
+            
+            # z = self.latent_encoder.latent_rep(item_content)
+            # item_content_enhanced = self.latent_encoder(item_content)
+            # item_content_enhanced = self.moe(item_content, item_content_enhanced)
+            # return self.net(x, t, item_content, z, p_mu, p_logvar)
+            # return self.net(x, t, item_content, item_content_enhanced)
+            # item_content_enhanced = self.moe(item_content, z)
+            return self.net(x, t, item_content, None, None, None, None)
+            # z0 = torch.zeros_like(z)
+            # x_hat_1 = self.latent_encoder.decoder(torch.concat([item_content, z], dim=-1))
+            # x_hat_2 = self.latent_encoder.decoder(torch.concat([item_content, z0], dim=-1))
+            # print(torch.norm(x_hat_1 - x_hat_2))
+            # out_1 = self.net(x, t, item_content)
+            # out_2 = self.net(x, t, z, is_c=False)
+
+            return self.net(x, t, item_content, z, p_mu, p_logvar, cvae_emb)
         else:
             return self.net(x, t, item_content)

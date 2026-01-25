@@ -11,10 +11,12 @@ import dataloaders as dataloader_zoo
 import trainer as trainer_zoo
 
 
-def log(message, save=False, log_file_name=None, sub_dic_path=None, date_to_filename=True):
+def log(message, save=False, log_file_name=None, sub_dic_path=None, date_to_filename=True, args={}, notify_subject=""):
     Logger().log(message)
     if save:
         Logger().save(message, log_file_name=log_file_name, sub_dic_path=sub_dic_path, date_to_filename=date_to_filename)
+    if args.get("notify", False):
+        send_email(subject=notify_subject, body=message)
 
 
 def init_args():
@@ -191,11 +193,10 @@ if __name__ == "__main__":
         for key, value in best_config.items():
             other_config[key] = value
         message = f"{args['model']} best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}\nAll config: {other_config}"
-        log(message, save=True, log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", sub_dic_path="grid-search", date_to_filename=False)
-        if args["notify"]:
-            send_email(
-                subject=f"{args['model']} Grid search completed successfully in {args['dataset']} with backbone {args['backbone']}",
-                body=message
-            )
+        log(
+            message, save=True, sub_dic_path="grid-search", date_to_filename=False, args=args, 
+            log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", 
+            notify_subject=f"{args['model']} Grid search completed successfully in {args['dataset']} with backbone {args['backbone']}"
+        )    
     else:
         run(args, model_config, dataset_config, generator, mode=args['mode'])

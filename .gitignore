@@ -17,3 +17,4 @@ data/*
 *.zip
 .idea/
 .ipynb_checkpoints
+.env

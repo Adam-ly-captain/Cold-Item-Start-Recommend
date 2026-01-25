@@ -5,6 +5,7 @@ os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "max_split_size_mb:512"
 from utils.logger import Logger
 from utils.parser import ConfigParser
 from utils.seed import seed_everything, seed_worker
+from utils.notify import send_email
 import models as model_zoo
 import dataloaders as dataloader_zoo
 import trainer as trainer_zoo
@@ -26,6 +27,7 @@ def init_args():
     parser.add_argument('--task', type=str, choices=['cf', 'cf_graph', 'cold_item_start', 'both', 'sc_both', 'rl', 'cold_item_start_bpr', 'bwc', 'bwc_bpr', 'pipeline', 'cis_bpr_loss_eval', 'bc'], default='cf_graph', help='`both` means end-to-end training on warm and cold items; `sc_both` means self-contrastive learning on warm and cold items.')
     parser.add_argument('--backbone', type=str, choices=['BPRMF', 'LightGCN'], default='LightGCN', help='The warm model to use as backbone.')
     parser.add_argument('--pretrained', action='store_true', help='Whether to use pretrained model.')
+    parser.add_argument('--notify', action='store_true', help='Whether to send email with the results of training.')
     parser.add_argument('--gpu', type=int, default=0, help='The gpu index, -1 for cpu')
     args = vars(parser.parse_args())
 
@@ -190,5 +192,10 @@ if __name__ == "__main__":
             other_config[key] = value
         message = f"{args['model']} best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}\nAll config: {other_config}"
         log(message, save=True, log_file_name=f"{args['model']}_{args['backbone']}_{args['dataset']}_grid_search_results.txt", sub_dic_path="grid-search", date_to_filename=False)
+        if args["notify"]:
+            send_email(
+                subject=f"{args['model']} Grid search completed successfully in {args['dataset']} with backbone {args['backbone']}",
+                body=message
+            )
     else:
         run(args, model_config, dataset_config, generator, mode=args['mode'])

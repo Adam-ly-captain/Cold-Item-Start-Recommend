@@ -99,6 +99,8 @@ CiteULike:
     bwc_loader_class_name: CiteULikeWarmColdEndToEndForColdItemStartDataLoader
     bwc_bpr_dataset_class_name: CiteULikeBackboneEndToEndDataset
     bwc_bpr_loader_class_name: CiteULikeBackboneEndToEndDataLoader
+    bc_dataset_class_name: CiteULikeWarmColdEndToEndForColdItemStartIdsDataset
+    bc_loader_class_name: CiteULikeWarmColdEndToEndForColdItemStartDataLoader
     train:
         num_workers: 12
     test:

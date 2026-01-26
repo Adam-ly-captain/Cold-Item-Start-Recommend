@@ -179,13 +179,27 @@ if __name__ == "__main__":
         log(f"Start grid search over {len(permutations)} configurations.")
         best_score = -float('inf')
         best_config = None
+        error_times = 0
         for i, param_set in enumerate(permutations):
             log(f"Grid search iteration {i + 1}/{len(permutations)} with params: {param_set}")
             for key, value in param_set.items():
                 model_config[key] = value
             # re-seed for each run
             generator = seed_everything(seed=model_config.get("seed", 2025))
-            score = run(args, model_config, dataset_config, generator, mode='train')
+            score = -1.0
+            try:
+                score = run(args, model_config, dataset_config, generator, mode='train')
+            except Exception as e:
+                if error_times >= 3:
+                    # stop searching and notification
+                    args["notify"] = False
+                    break
+                if args.get("notify", False):
+                    send_email(
+                        subject=f"{args['model']} Grid search error in {args['dataset']} with backbone {args['backbone']}", 
+                        body=f"Grid search error with config : {param_set}.\nException: {str(e)}"
+                    )
+                error_times += 1
             if score > best_score:
                 best_score = score
                 best_config = param_set

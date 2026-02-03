@@ -1198,6 +1198,6 @@ class WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer(WarmColdEndToEn
         
     def train_epoch(self, batch):
         users, pos_items, neg_items, item_hist = batch
-        users, pos_items, neg_items, item_hist = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device), torch.tensor(item_hist).to(self.device)
+        users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, neg_items, item_hist)
         return rec_loss

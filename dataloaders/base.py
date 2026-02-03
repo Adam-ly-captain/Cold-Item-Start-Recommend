@@ -668,6 +668,7 @@ class WarmColdEndToEndDataset(MultiModalDataset):
         # load training data
         _, _, self.train_user_pos, _, self.train_data_size, self.train_user_list, self.train_item_hist = \
             read_rec_data(data_path=f"{preprocessed_data_path}/{train_data_file}", build_dataset=True)
+        self.train_item_pad_hist = self.pad_item_hist(self.train_item_hist)
         self.train_num_users = len(self.train_user_pos) # == len(self.train_user_list)
         
         # load validation data
@@ -696,6 +697,21 @@ class WarmColdEndToEndDataset(MultiModalDataset):
         _, _, self.overall_test_user_pos, _, self.overall_test_data_size, self.overall_test_user_list, self.overall_test_item_hist = \
             read_rec_data(data_path=f"{preprocessed_data_path}/{overall_test_data_file}", build_dataset=True)
         self.overall_test_num_users = len(self.overall_test_user_pos) # == len(self.test_user_list)
+    
+    def pad_item_hist(self, item_hist):
+        max_len = -1
+        new_item_hist = {}
+        for hist in item_hist.values():
+            if len(hist) > max_len:
+                max_len = len(hist)
+        for user_id in item_hist:
+            hist = item_hist[user_id]
+            if len(hist) < max_len:
+                padded_hist = hist + [-1] * (max_len - len(hist))
+                new_item_hist[user_id] = padded_hist
+            else:
+                new_item_hist[user_id] = hist
+        return new_item_hist
     
     def switch_cold_eval(self):
         self.eval_range = "cold"

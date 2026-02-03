@@ -49,7 +49,9 @@ from .citeulike import (
     CiteULikeBackboneEndToEndDataset,
     CiteULikeBackboneEndToEndDataLoader,
     CiteULikeBackboneBPRLossEvalDataset,
-    CiteULikeWarmColdEndToEndForColdItemStartIdsDataset
+    CiteULikeWarmColdEndToEndForColdItemStartIdsDataset,
+    CiteULikeWarmColdEndToEndForColdItemStartAndItemHistDataset,
+    CiteULikeItemHistBPRDataLoader
 )
 from .movielens20m import (
     Movielens20MGraphDataset,

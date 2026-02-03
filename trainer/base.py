@@ -1183,4 +1183,21 @@ class SelfContrastWarnColdEndToEndTrainer(WarmColdEndToEndTrainer):
         users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(pos_items_list).to(self.device), torch.tensor(neg_items).to(self.device), torch.tensor(neg_users).to(self.device), torch.tensor(self_neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, pos_items_list, neg_items, neg_users, self_neg_items)
         return rec_loss
-    
+
+
+class WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer(WarmColdEndToEndBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(WarmColdEndToEndBackboneForColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        self.cold_rec_model = rec_models[0]
+        
+    def loss(self, users, pos_items, neg_items, item_hist):
+        # # template
+        # loss = self.rec_model(users, pos_items, neg_items, item_hist)
+        # return loss
+        raise NotImplementedError
+        
+    def train_epoch(self, batch):
+        users, pos_items, neg_items, item_hist = batch
+        users, pos_items, neg_items, item_hist = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device), torch.tensor(item_hist).to(self.device)
+        rec_loss = self.loss(users, pos_items, neg_items, item_hist)
+        return rec_loss

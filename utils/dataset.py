@@ -24,6 +24,7 @@ def read_rec_data(data_path, build_dataset=False):
         user_list: list, list of user ids (only if build_dataset is True)
     """
     user_hist = {}
+    item_hist = {}
     if build_dataset:
         user_list = []
     user_set = set()
@@ -50,11 +51,14 @@ def read_rec_data(data_path, build_dataset=False):
                 item_set.add(item_id)
                 if item_id not in item_freq:
                     item_freq[item_id] = 0
+                if item_id not in item_hist:
+                    item_hist[item_id] = []
                 item_freq[item_id] += 1
+                item_hist[item_id].append(user_id)
             data_size += len(pos_items)
                 
     if build_dataset:
-        return user_set, item_set, user_hist, item_freq, data_size, user_list
+        return user_set, item_set, user_hist, item_freq, data_size, user_list, item_hist
     else:
         return user_set, item_set, user_hist, item_freq, data_size
 

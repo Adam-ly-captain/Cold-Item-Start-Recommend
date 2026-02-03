@@ -444,6 +444,9 @@ class ColdItemStartModel(MultiModalModel):
         self.all_users_emb = dataset.all_user_embedding
         self.all_items_emb = dataset.all_item_embedding
         self.build()
+        
+    def init_train_item_hist(self, dataset):
+        self.train_item_hist = dataset.train_item_hist
 
     def save(self, checkpoint_file_name="", model_alias_name="", backbone_name=""):
         checkpoint_path = self.model_config.get("checkpoint_path", "./results/checkpoints")

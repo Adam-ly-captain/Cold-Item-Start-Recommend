@@ -1,7 +1,7 @@
-from .base import WarmColdEndToEndBackboneTrainer
+from .base import WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer
 
 
-class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneTrainer):
+class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(MIDDIMEndToEndTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
     
@@ -26,7 +26,7 @@ class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneTrainer):
         """
         return self.cold_rec_model.get_user_cold_item_embedding()
     
-    def loss(self, users, pos_items, neg_items):
+    def loss(self, users, pos_items, neg_items, item_hist=None):
         """
         Compute training loss
         Args:
@@ -38,6 +38,5 @@ class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneTrainer):
         """
         if len(neg_items.shape) == 1:
             neg_items = neg_items.unsqueeze(1)
-        loss_dict = self.cold_rec_model.loss(users, pos_items, neg_items)
-
+        loss_dict = self.cold_rec_model.loss(users, pos_items, neg_items, item_hist)
         return loss_dict

@@ -98,6 +98,7 @@ class AudienceGenerator(BaseComponent):
         Returns:
             audience: [batch_size, user_emb_dim] - 加权聚合的 audience 表示
             probs: [batch_size, K] - 聚类分布（用于 loss 计算）
+            logits: [batch_size, K] - 原始 logits（用于 CrossEntropy loss）
         """
         h = self.content_encoder(item_content)
         logits = self.cluster_head(h)  # [B, K]
@@ -108,7 +109,7 @@ class AudienceGenerator(BaseComponent):
         # 直接用 probs 加权所有聚类中心（完全可微）
         audience = torch.matmul(probs, cluster_centers)  # [B, D]
 
-        return audience, probs
+        return audience, probs, logits
 
 
 # AudienceSelector 不再需要，已合并到 AudienceGenerator 中
@@ -446,12 +447,13 @@ class MIDDIM(ColdItemStartModel):
         self.uni_loss_weight     = float(self.model_config.get("uni_loss_weight", 0.0))
 
         # Audience Generator 相关配置
+        self.use_audience        = self.model_config.get("use_audience", True)
         self.num_clusters        = self.model_config.get("num_clusters", 500)
         self.num_audiences       = self.model_config.get("num_audiences", 4)    # h个受众用户群体
         self.audience_hidden_dim = self.model_config.get("audience_hidden_dim", 256)
         self.audience_temp       = float(self.model_config.get("audience_temp", 1.0))
-        self.audience_loss_weight = float(self.model_config.get("audience_loss_weight", 0.2))
-        self.use_audience        = self.model_config.get("use_audience", True)
+        self.audience_loss_weight    = float(self.model_config.get("audience_loss_weight", 0.2))
+        self.audience_kl_loss_weight = float(self.model_config.get("audience_kl_loss_weight", 0.2))
 
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
@@ -482,6 +484,10 @@ class MIDDIM(ColdItemStartModel):
         ).fit(self.all_users_emb.detach().cpu().numpy())
         cluster_centers = torch.from_numpy(self.user_cluster.cluster_centers_).float()
         self.register_buffer('cluster_centers', cluster_centers)
+
+        # 预计算所有用户的聚类标签（用于 CrossEntropy loss）
+        user_cluster_labels = torch.from_numpy(self.user_cluster.labels_).long()
+        self.register_buffer('user_cluster_labels', user_cluster_labels)
         print(f"[MIDDIM] Clustering done. Cluster centers shape: {cluster_centers.shape}")
 
         if self.use_audience:
@@ -589,6 +595,74 @@ class MIDDIM(ColdItemStartModel):
         )
         return x_next
 
+    def _compute_soft_targets(self, item_hist, users, batch_size):
+        """
+        根据 item_hist 计算软标签（聚类分布）- 向量化版本
+        Args:
+            item_hist: list of list, 每个物品的历史交互用户
+            users: [B] 当前 batch 的用户 ID
+            batch_size: batch 大小
+        Returns:
+            soft_targets: [B, K] 软标签
+        """
+        # 找到最大历史用户数，用于 padding
+        max_hist_len = max(len(h) for h in item_hist) if item_hist else 0
+
+        if max_hist_len == 0:
+            # 全部使用当前用户的硬标签
+            soft_targets = torch.zeros(batch_size, self.num_clusters, device=self.device)
+            soft_targets.scatter_(1, self.user_cluster_labels[users].unsqueeze(1), 1.0)
+            return soft_targets
+
+        # Padding: 将不规则的 item_hist 补齐为 [B, max_hist_len]
+        # 用 -1 作为 padding 值
+        padded_hist = torch.full((batch_size, max_hist_len), -1, dtype=torch.long, device=self.device)
+        hist_lens = torch.zeros(batch_size, dtype=torch.long, device=self.device)
+
+        for i, hist_users in enumerate(item_hist):
+            if len(hist_users) > 0:
+                hist_lens[i] = len(hist_users)
+                padded_hist[i, :len(hist_users)] = torch.tensor(hist_users, dtype=torch.long, device=self.device)
+
+        # 创建 mask 标记有效位置
+        valid_mask = padded_hist >= 0  # [B, max_hist_len]
+
+        # 将 padding 位置临时设为 0（避免索引越界）
+        padded_hist_safe = padded_hist.clamp(min=0)
+
+        # 获取所有历史用户的聚类标签 [B, max_hist_len]
+        hist_cluster_ids = self.user_cluster_labels[padded_hist_safe]
+
+        # 使用 scatter_add 批量统计每个聚类的用户数
+        soft_targets = torch.zeros(batch_size, self.num_clusters, device=self.device)
+
+        # 展平后使用 scatter_add
+        batch_idx = torch.arange(batch_size, device=self.device).unsqueeze(1).expand(-1, max_hist_len)
+        flat_batch_idx = batch_idx.reshape(-1)  # [B * max_hist_len]
+        flat_cluster_ids = hist_cluster_ids.reshape(-1)  # [B * max_hist_len]
+        flat_valid_mask = valid_mask.reshape(-1).float()  # [B * max_hist_len]
+
+        # 计算线性索引: batch_idx * num_clusters + cluster_id
+        linear_idx = flat_batch_idx * self.num_clusters + flat_cluster_ids
+        soft_targets_flat = soft_targets.reshape(-1)
+        soft_targets_flat.scatter_add_(0, linear_idx, flat_valid_mask)
+        soft_targets = soft_targets_flat.reshape(batch_size, self.num_clusters)
+
+        # 归一化
+        row_sums = soft_targets.sum(dim=1, keepdim=True)
+
+        # 处理没有历史用户的样本（row_sum == 0）
+        empty_mask = (row_sums.squeeze(1) == 0)
+        if empty_mask.any():
+            # 使用当前用户的硬标签
+            empty_indices = empty_mask.nonzero(as_tuple=True)[0]
+            soft_targets[empty_indices] = 0
+            soft_targets[empty_indices, self.user_cluster_labels[users[empty_indices]]] = 1.0
+            row_sums[empty_mask] = 1.0
+
+        soft_targets = soft_targets / row_sums
+        return soft_targets
+
     def recon_cold_item_embedding(self):
         """
         [Inference] 推理阶段：只需要物品内容，不需要真实用户
@@ -607,7 +681,7 @@ class MIDDIM(ColdItemStartModel):
             if self.use_audience:
                 with torch.no_grad():
                     # item content → probs → weighted cluster centers
-                    audience, _ = self.audience_generator(
+                    audience, _, _ = self.audience_generator(
                         item_content, self.cluster_centers, self.audience_temp
                     )
 
@@ -637,7 +711,7 @@ class MIDDIM(ColdItemStartModel):
             "Sampled cold item embeddings size mismatch!"
         return all_cold_item_embeddings
     
-    def loss_x(self, users, pos_items, neg_items):
+    def loss_x(self, users, pos_items, neg_items, item_hist=None):
         batch_size = users.shape[0]
         user_embedding = self.all_users_emb[users]
         t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
@@ -650,8 +724,9 @@ class MIDDIM(ColdItemStartModel):
         # 训练时：用真实 user_emb 作为条件，同时训练 AudienceGenerator 去模拟
         pred_audience = None
         probs = None
+        logits = None
         if self.use_audience:
-            pred_audience, probs = self.audience_generator(
+            pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
             # 训练时用真实用户作为条件
@@ -758,8 +833,8 @@ class MIDDIM(ColdItemStartModel):
         #     loss_dict["uni_loss"] = uni_loss
         #     total_loss += uni_loss
 
-        # Audience 监督损失（使用 probs 计算可微的 loss）
-        if self.use_audience and self.audience_loss_weight > 0 and probs is not None:
+        # Audience 监督损失（使用 item_hist 的所有用户计算软标签）
+        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -777,19 +852,25 @@ class MIDDIM(ColdItemStartModel):
             # BPR loss
             aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
 
-            # 对齐 loss：让预测的 audience 接近真实用户
-            aud_align_loss = F.mse_loss(pred_audience, user_embedding.detach())
+            # 使用 item_hist 计算软标签（聚类分布）
+            if item_hist is not None and len(item_hist) > 0:
+                soft_targets = self._compute_soft_targets(item_hist, users, batch_size)
+                log_probs = F.log_softmax(logits, dim=-1)
+                aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean')
+            else:
+                user_cluster_id = self.user_cluster_labels[users]
+                aud_cluster_loss = F.cross_entropy(logits, user_cluster_id)
 
-            audience_loss = (aud_item_loss + aud_align_loss) * self.audience_loss_weight
+            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
-            loss_dict["aud_align_loss"] = aud_align_loss
+            loss_dict["aud_cluster_loss"] = aud_cluster_loss
             total_loss += audience_loss
 
         loss_dict["loss"] = total_loss
         return loss_dict
 
-    def loss_v(self, users, pos_items, neg_items):
+    def loss_v(self, users, pos_items, neg_items, item_hist=None):
         batch_size = users.shape[0]
         user_embedding = self.all_users_emb[users]
         t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
@@ -802,8 +883,9 @@ class MIDDIM(ColdItemStartModel):
         # 训练时：用真实 user_emb 作为条件，同时训练 AudienceGenerator 去模拟
         pred_audience = None
         probs = None
+        logits = None
         if self.use_audience:
-            pred_audience, probs = self.audience_generator(
+            pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
             # 训练时用真实用户作为条件
@@ -924,8 +1006,8 @@ class MIDDIM(ColdItemStartModel):
         #     loss_dict["uni_loss"] = uni_loss
         #     total_loss += uni_loss
 
-        # Audience 监督损失（使用 probs 计算可微的 loss）
-        if self.use_audience and self.audience_loss_weight > 0 and probs is not None:
+        # Audience 监督损失（使用 item_hist 的所有用户计算软标签）
+        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -943,19 +1025,25 @@ class MIDDIM(ColdItemStartModel):
             # BPR loss
             aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
 
-            # 对齐 loss：让预测的 audience 接近真实用户
-            aud_align_loss = F.mse_loss(pred_audience, user_embedding.detach())
+            # 使用 item_hist 计算软标签（聚类分布）
+            if item_hist is not None and len(item_hist) > 0:
+                soft_targets = self._compute_soft_targets(item_hist, users, batch_size)
+                log_probs = F.log_softmax(logits, dim=-1)
+                aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean')
+            else:
+                user_cluster_id = self.user_cluster_labels[users]
+                aud_cluster_loss = F.cross_entropy(logits, user_cluster_id)
 
-            audience_loss = (aud_item_loss + aud_align_loss) * self.audience_loss_weight
+            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
-            loss_dict["aud_align_loss"] = aud_align_loss
+            loss_dict["aud_cluster_loss"] = aud_cluster_loss
             total_loss += audience_loss
 
         loss_dict["loss"] = total_loss
         return loss_dict
 
-    def loss_eps(self, users, pos_items, neg_items):
+    def loss_eps(self, users, pos_items, neg_items, item_hist=None):
         batch_size = users.shape[0]
         user_embedding = self.all_users_emb[users]
         t = torch.randint(0, self.T, (batch_size,), device=self.device).long()
@@ -968,8 +1056,9 @@ class MIDDIM(ColdItemStartModel):
         # 训练时：用真实 user_emb 作为条件，同时训练 AudienceGenerator 去模拟
         pred_audience = None
         probs = None
+        logits = None
         if self.use_audience:
-            pred_audience, probs = self.audience_generator(
+            pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
             # 训练时用真实用户作为条件（更准确）
@@ -1103,8 +1192,8 @@ class MIDDIM(ColdItemStartModel):
             loss_dict["uni_loss"] = uni_loss
             total_loss += uni_loss
 
-        # Audience 监督损失（使用 probs 计算可微的 loss）
-        if self.use_audience and self.audience_loss_weight > 0 and probs is not None:
+        # Audience 监督损失（使用 item_hist 的所有用户计算软标签）
+        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -1122,13 +1211,19 @@ class MIDDIM(ColdItemStartModel):
             # BPR loss
             aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
 
-            # 对齐 loss：让预测的 audience 接近真实用户
-            aud_align_loss = F.mse_loss(pred_audience, user_embedding.detach())
+            # 使用 item_hist 计算软标签（聚类分布）
+            if item_hist is not None and len(item_hist) > 0:
+                soft_targets = self._compute_soft_targets(item_hist, users, batch_size)
+                log_probs = F.log_softmax(logits, dim=-1)
+                aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean') * self.audience_kl_loss_weight
+            else:
+                user_cluster_id = self.user_cluster_labels[users]
+                aud_cluster_loss = F.cross_entropy(logits, user_cluster_id)
 
-            audience_loss = (aud_item_loss + aud_align_loss) * self.audience_loss_weight
+            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
-            loss_dict["aud_align_loss"] = aud_align_loss
+            loss_dict["aud_cluster_loss"] = aud_cluster_loss
             total_loss += audience_loss
 
         loss_dict["loss"] = total_loss
@@ -1145,13 +1240,13 @@ class MIDDIM(ColdItemStartModel):
         cold_item_embedding = self.recon_cold_item_embedding()
         return self.all_users_emb, cold_item_embedding
     
-    def loss(self, users, pos_items, neg_items):
+    def loss(self, users, pos_items, neg_items, item_hist=None):
         if self.lb_type == 0:
-            return self.loss_eps(users=users, pos_items=pos_items, neg_items=neg_items)
+            return self.loss_eps(users=users, pos_items=pos_items, neg_items=neg_items, item_hist=item_hist)
         elif self.lb_type == 1:
-            return self.loss_x(users=users, pos_items=pos_items, neg_items=neg_items)
+            return self.loss_x(users=users, pos_items=pos_items, neg_items=neg_items, item_hist=item_hist)
         elif self.lb_type == 2:
-            return self.loss_v(users=users, pos_items=pos_items, neg_items=neg_items)
+            return self.loss_v(users=users, pos_items=pos_items, neg_items=neg_items, item_hist=item_hist)
         
     def forward(self, x, t, item_content, audience=None):
         x = x.to(self.device)

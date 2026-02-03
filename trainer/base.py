@@ -1190,6 +1190,10 @@ class WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer(WarmColdEndToEn
         super(WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         self.cold_rec_model = rec_models[0]
         
+    def build_model(self):
+        self.rec_model.init_train_item_hist(self.train_loader.dataset)
+        super().build_model()
+        
     def loss(self, users, pos_items, neg_items, item_hist):
         # # template
         # loss = self.rec_model(users, pos_items, neg_items, item_hist)

@@ -247,6 +247,8 @@ XING:
     bwc_loader_class_name: XINGWarmColdEndToEndForColdItemStartDataLoader
     bwc_bpr_dataset_class_name: XINGBackboneEndToEndDataset
     bwc_bpr_loader_class_name: XINGBackboneEndToEndDataLoader
+    bwc_bpr_hist_dataset_class_name: XINGWarmColdEndToEndForColdItemStartAndItemHistDataset
+    bwc_bpr_hist_loader_class_name: XINGItemHistBPRDataLoader
     train:
         num_workers: 12
     test:

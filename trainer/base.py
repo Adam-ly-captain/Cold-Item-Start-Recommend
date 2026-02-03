@@ -1187,7 +1187,7 @@ class SelfContrastWarnColdEndToEndTrainer(WarmColdEndToEndTrainer):
 
 class WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer(WarmColdEndToEndBackboneTrainer):
     def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
-        super(WarmColdEndToEndBackboneForColdItemStartTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        super(WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
         self.cold_rec_model = rec_models[0]
         
     def loss(self, users, pos_items, neg_items, item_hist):

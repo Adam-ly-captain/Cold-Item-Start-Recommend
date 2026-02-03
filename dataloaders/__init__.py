@@ -27,7 +27,9 @@ from .xing import (
     XINGWarmColdEndToEndForColdItemStartDataLoader,
     XINGBackboneEndToEndDataset,
     XINGBackboneEndToEndDataLoader,
-    XINGBackboneBPRLossEvalDataset
+    XINGBackboneBPRLossEvalDataset,
+    XINGWarmColdEndToEndForColdItemStartAndItemHistDataset,
+    XINGItemHistBPRDataLoader
 )
 from .citeulike import (
     CiteULikeGraphDataset,

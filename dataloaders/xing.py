@@ -14,7 +14,9 @@ from .base import (
     WarmColdEndToEndForColdItemStartDataset,
     BackBoneWarmColdEndToEndDataset,
     ColdItemStartEndToEndDataLoader,
-    BackBoneBPRLossEvalDataset
+    BackBoneBPRLossEvalDataset,
+    WarmColdEndToEndForColdItemStartAndItemHistDataset,
+    ItemHistBPRDataLoader
 )
 
 
@@ -138,4 +140,16 @@ class XINGSelfContrastDataLoader(SelfContrastDataLoader):
         super().__init__(dataset=dataset, batch_size=batch_size,
                          shuffle=shuffle, num_workers=num_workers,
                          collate_fn=collate_fn, **kwargs)
-        
+
+
+class XINGWarmColdEndToEndForColdItemStartAndItemHistDataset(WarmColdEndToEndForColdItemStartAndItemHistDataset):
+    def __init__(self, dataset_type='train', **kwargs):
+        super().__init__(dataset_type=dataset_type, **kwargs)
+
+
+class XINGItemHistBPRDataLoader(ItemHistBPRDataLoader):
+    def __init__(self, dataset, batch_size=64, shuffle=False,
+                 num_workers=1, collate_fn=None, **kwargs):
+        super().__init__(dataset=dataset, batch_size=batch_size,
+                         shuffle=shuffle, num_workers=num_workers,
+                         collate_fn=collate_fn, **kwargs)

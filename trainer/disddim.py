@@ -138,7 +138,8 @@ class DisDDIMCVAEEndToEndTrainer(ColdItemStartBackboneTrainer):
     def get_pretrained_users_and_cold_items_embedding(self, cold_items_side_info):    
         # get all cold items embedding
         # cold_items_emb = self.all_items_emb[self.cold_item_list]
-        rec_cold_items_emb, _ = self.cold_rec_model(cold_items_side_info)
+        # rec_cold_items_emb, _ = self.cold_rec_model(cold_items_side_info)
+        rec_cold_items_emb = self.cold_rec_model(cold_items_side_info)
         return self.all_users_emb, rec_cold_items_emb
 
     def loss(self, warm_item_emb, side_info):

@@ -1609,9 +1609,16 @@ class DisDDIM(ColdItemStartPipelineModel):
 
         # score similarity
         if self.ss_loss_weight > 0:
-            true_pos_scores = torch.matmul(user_embedding, x_0.T)
-            gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
-            ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+            # true_pos_scores = torch.matmul(user_embedding, x_0.T)
+            # gen_pos_scores  = torch.matmul(user_embedding, x_0_pred.T)
+            # ss_loss = mse_cold_items(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+            
+            # 只计算对角线：每个 user 对其正样本 item 的分数
+            true_pos_scores = F.cosine_similarity(user_embedding, x_0, dim=-1)
+            gen_pos_scores  = F.cosine_similarity(user_embedding, x_0_pred, dim=-1)
+            
+            ss_loss = F.mse_loss(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
+                
             # mean_true_scores = true_pos_scores.mean()
             # mean_gen_scores = gen_pos_scores.mean()
             # var_true_scores = true_pos_scores.var()
@@ -1624,6 +1631,8 @@ class DisDDIM(ColdItemStartPipelineModel):
             # # 正样本 score
             # true_pos_scores = (user_embedding * x_0).sum(dim=-1)           # [batch]
             # gen_pos_scores  = (user_embedding * x_0_pred).sum(dim=-1)      # [batch]
+            
+            # ss_loss = F.mse_loss(gen_pos_scores, true_pos_scores) * self.ss_loss_weight
             
             # 负样本 score
             # neg_x_0_flat = neg_x_0.view(neg_x_0.shape[0], -1)  # [batch, dim]

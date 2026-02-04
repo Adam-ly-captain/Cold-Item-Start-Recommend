@@ -203,7 +203,7 @@ if __name__ == "__main__":
             if score > best_score:
                 best_score = score
                 best_config = param_set
-        other_config = {k: v for k, v in model_config.items() if k not in ["CiteULike", "MovieLens-1M", "VG", "XING", "MovieLens-20M", "grid"]}
+        other_config = {k: v for k, v in model_config.items() if k not in ["CiteULike", "MovieLens-1M", "VG", "XING", "MovieLens-20M", "grid", "MovieLens-1M-v2"]}
         for key, value in best_config.items():
             other_config[key] = value
         message = f"{args['model']} best grid search config in {args['dataset']} with backbone {args['backbone']} : {best_config} with score: {best_score:.4f}\nAll config: {other_config}"

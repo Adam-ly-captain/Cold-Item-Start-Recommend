@@ -6,6 +6,7 @@ import torch.nn as nn
 import torch
 import math
 import tqdm
+import os
 
 
 def linear_beta_schedule(timesteps, start=0.0001, end=0.02):
@@ -418,7 +419,7 @@ class MIDDIM(ColdItemStartModel):
         super(MIDDIM, self).__init__(model_name, dataset_config, model_config, **kwargs)
 
         self.T       = self.model_config.get("time_steps", 1000)
-        self.S       = self.model_config.get("S", 25)
+        self.S       = self.model_config.get("S", self.T // 4)
         self.w       = float(self.model_config.get("w", 0.0))
         self.eta     = float(self.model_config.get("eta", 0.0))
         self.beta    = float(self.model_config.get("beta", 0.02))
@@ -453,7 +454,7 @@ class MIDDIM(ColdItemStartModel):
         self.audience_hidden_dim = self.model_config.get("audience_hidden_dim", 256)
         self.audience_temp       = float(self.model_config.get("audience_temp", 1.0))
         self.audience_loss_weight    = float(self.model_config.get("audience_loss_weight", 0.2))
-        self.audience_kl_loss_weight = float(self.model_config.get("audience_kl_loss_weight", 0.2))
+        self.audience_kl_loss_weight = float(self.model_config.get("audience_kl_loss_weight", self.audience_loss_weight))
 
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
@@ -475,35 +476,55 @@ class MIDDIM(ColdItemStartModel):
             min=1e-20
         ).to(self.device)
 
-        # [Offline] User embedding clustering
-        print(f"[MIDDIM] Clustering {self.all_users_emb.shape[0]} users into {self.num_clusters} clusters...")
-        self.user_cluster = KMeans(
-            n_clusters=self.num_clusters,
-            random_state=0,
-            n_init=10
-        ).fit(self.all_users_emb.detach().cpu().numpy())
-        cluster_centers = torch.from_numpy(self.user_cluster.cluster_centers_).float()
-        self.register_buffer('cluster_centers', cluster_centers)
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
+            # [Offline] User embedding clustering with local cache
+            cache_dir = f"./data/{self.dataset_name}"
+            cache_file = os.path.join(cache_dir, f"user_cluster_k{self.num_clusters}.pt")
 
-        # 预计算所有用户的聚类标签（用于 CrossEntropy loss）
-        user_cluster_labels = torch.from_numpy(self.user_cluster.labels_).long()
-        self.register_buffer('user_cluster_labels', user_cluster_labels)
-        print(f"[MIDDIM] Clustering done. Cluster centers shape: {cluster_centers.shape}")
+            if os.path.exists(cache_file):
+                # Load from cache
+                self.log(f"Loading user clustering from cache: {cache_file}")
+                cache_data = torch.load(cache_file)
+                cluster_centers = cache_data['cluster_centers']
+                user_cluster_labels = cache_data['user_cluster_labels']
+                item_soft_targets = cache_data['item_soft_targets']
+            else:
+                # Compute clustering
+                self.log(f"Clustering {self.all_users_emb.shape[0]} users into {self.num_clusters} clusters...")
+                self.user_cluster = KMeans(
+                    n_clusters=self.num_clusters,
+                    random_state=0,
+                    n_init=10
+                ).fit(self.all_users_emb.detach().cpu().numpy())
+                cluster_centers = torch.from_numpy(self.user_cluster.cluster_centers_).float()
+                user_cluster_labels = torch.from_numpy(self.user_cluster.labels_).long()
 
-        if self.use_audience:
-            # 预计算所有 item 的聚类分布软标签
-            print(f"[MIDDIM] Pre-computing item cluster distributions...")
-            num_items = self.all_items_emb.shape[0]
-            item_soft_targets = torch.zeros(num_items, self.num_clusters)
+                # Pre-compute item cluster distributions
+                self.log(f"Pre-computing item cluster distributions...")
+                num_items = self.all_items_emb.shape[0]
+                item_soft_targets = torch.zeros(num_items, self.num_clusters)
 
-            for item_id, hist_users in self.train_item_hist.items():
-                if len(hist_users) > 0:
-                    hist_cluster_ids = user_cluster_labels[hist_users]
-                    counts = torch.bincount(hist_cluster_ids, minlength=self.num_clusters).float()
-                    item_soft_targets[item_id] = counts / counts.sum()
+                for item_id, hist_users in self.train_item_hist.items():
+                    if len(hist_users) > 0:
+                        hist_cluster_ids = user_cluster_labels[hist_users]
+                        counts = torch.bincount(hist_cluster_ids, minlength=self.num_clusters).float()
+                        item_soft_targets[item_id] = counts / counts.sum()
 
+                # Save to cache
+                cache_data = {
+                    'cluster_centers': cluster_centers,
+                    'user_cluster_labels': user_cluster_labels,
+                    'item_soft_targets': item_soft_targets,
+                    'num_clusters': self.num_clusters
+                }
+                torch.save(cache_data, cache_file)
+                self.log(f"Saved clustering cache to: {cache_file}")
+
+            # Register buffers
+            self.register_buffer('cluster_centers', cluster_centers)
+            self.register_buffer('user_cluster_labels', user_cluster_labels)
             self.register_buffer('item_soft_targets', item_soft_targets)
-            print(f"[MIDDIM] Item soft targets shape: {item_soft_targets.shape}")
+            self.log(f"Item soft targets shape: {item_soft_targets.shape}")
 
             # Audience Generator: item content → probs → weighted cluster centers
             self.audience_generator = AudienceGenerator(
@@ -848,7 +869,7 @@ class MIDDIM(ColdItemStartModel):
         #     total_loss += uni_loss
 
         # Audience 监督损失（使用 item_hist 的所有用户计算软标签）
-        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0) and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -864,7 +885,7 @@ class MIDDIM(ColdItemStartModel):
             neg_weighted_sim = (probs * cluster_neg_sim).sum(-1)  # [B]
 
             # BPR loss
-            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
+            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean() * self.audience_loss_weight
 
             # 直接索引预计算的软标签
             soft_targets = self.item_soft_targets[pos_items]  # [B, K]
@@ -873,9 +894,9 @@ class MIDDIM(ColdItemStartModel):
             #     soft_targets[empty_mask, self.user_cluster_labels[users[empty_mask]]] = 1.0
 
             log_probs = F.log_softmax(logits, dim=-1)
-            aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean')
+            aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean') * self.audience_kl_loss_weight
 
-            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
+            audience_loss = aud_item_loss + aud_cluster_loss 
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
             loss_dict["aud_cluster_loss"] = aud_cluster_loss
@@ -1021,7 +1042,7 @@ class MIDDIM(ColdItemStartModel):
         #     total_loss += uni_loss
 
         # Audience 监督损失（使用 item_hist 的所有用户计算软标签）
-        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0) and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -1037,7 +1058,7 @@ class MIDDIM(ColdItemStartModel):
             neg_weighted_sim = (probs * cluster_neg_sim).sum(-1)  # [B]
 
             # BPR loss
-            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
+            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean() * self.audience_loss_weight
 
             # 直接索引预计算的软标签
             soft_targets = self.item_soft_targets[pos_items]  # [B, K]
@@ -1046,9 +1067,9 @@ class MIDDIM(ColdItemStartModel):
             #     soft_targets[empty_mask, self.user_cluster_labels[users[empty_mask]]] = 1.0
 
             log_probs = F.log_softmax(logits, dim=-1)
-            aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean')
+            aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean') * self.audience_kl_loss_weight
 
-            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
+            audience_loss = aud_item_loss + aud_cluster_loss
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
             loss_dict["aud_cluster_loss"] = aud_cluster_loss
@@ -1207,7 +1228,7 @@ class MIDDIM(ColdItemStartModel):
             total_loss += uni_loss
 
         # Audience 监督损失（使用预计算的 item_soft_targets）
-        if self.use_audience and self.audience_loss_weight > 0 and logits is not None:
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0) and logits is not None:
             # 计算所有聚类中心与 item 的相似度
             cluster_pos_sim = torch.matmul(self.cluster_centers, x_0.T).T  # [B, K]
 
@@ -1223,7 +1244,7 @@ class MIDDIM(ColdItemStartModel):
             neg_weighted_sim = (probs * cluster_neg_sim).sum(-1)  # [B]
 
             # BPR loss
-            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean()
+            aud_item_loss = -F.logsigmoid(pos_weighted_sim - neg_weighted_sim).mean() * self.audience_loss_weight
 
             # 直接索引预计算的软标签（无需重复计算）
             soft_targets = self.item_soft_targets[pos_items]  # [B, K]
@@ -1235,7 +1256,7 @@ class MIDDIM(ColdItemStartModel):
             log_probs = F.log_softmax(logits, dim=-1)
             aud_cluster_loss = F.kl_div(log_probs, soft_targets, reduction='batchmean') * self.audience_kl_loss_weight
 
-            audience_loss = (aud_item_loss + aud_cluster_loss) * self.audience_loss_weight
+            audience_loss = aud_item_loss + aud_cluster_loss
             loss_dict["audience_loss"] = audience_loss
             loss_dict["aud_item_loss"] = aud_item_loss
             loss_dict["aud_cluster_loss"] = aud_cluster_loss

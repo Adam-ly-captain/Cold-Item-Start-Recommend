@@ -1279,7 +1279,7 @@ class DisDDIM(ColdItemStartPipelineModel):
         super(DisDDIM, self).__init__(model_name, dataset_config, model_config, **kwargs)
         
         self.T       = self.model_config.get("time_steps", 1000)
-        self.S       = self.model_config.get("S", 25)
+        self.S       = self.model_config.get("S", self.T // 4)
         self.w       = float(self.model_config.get("w", 0.0))
         self.eta     = float(self.model_config.get("eta", 0.0))
         self.beta    = float(self.model_config.get("beta", 0.02))

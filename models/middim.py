@@ -478,7 +478,7 @@ class MIDDIM(ColdItemStartModel):
 
         if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
             # [Offline] User embedding clustering with local cache
-            cache_dir = f"./data/{self.dataset_name}"
+            cache_dir = self.dataset_config.get("preprocessed_data_path", f"./data/{self.dataset_name}")
             cache_file = os.path.join(cache_dir, f"user_cluster_k{self.num_clusters}.pt")
 
             if os.path.exists(cache_file):

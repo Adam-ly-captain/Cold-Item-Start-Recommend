@@ -713,7 +713,7 @@ class MIDDIM(ColdItemStartModel):
 
             # 生成 audience 条件（推理时不需要真实用户）
             audience = None
-            if self.use_audience:
+            if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
                 with torch.no_grad():
                     # item content → probs → weighted cluster centers
                     audience, _, _ = self.audience_generator(
@@ -760,7 +760,8 @@ class MIDDIM(ColdItemStartModel):
         pred_audience = None
         probs = None
         logits = None
-        if self.use_audience:
+        audience = None
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
             pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
@@ -919,7 +920,8 @@ class MIDDIM(ColdItemStartModel):
         pred_audience = None
         probs = None
         logits = None
-        if self.use_audience:
+        audience = None
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
             pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
@@ -1092,7 +1094,8 @@ class MIDDIM(ColdItemStartModel):
         pred_audience = None
         probs = None
         logits = None
-        if self.use_audience:
+        audience = None
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
             pred_audience, probs, logits = self.audience_generator(
                 item_content, self.cluster_centers, self.audience_temp
             )
@@ -1292,7 +1295,7 @@ class MIDDIM(ColdItemStartModel):
         if audience is not None:
             audience = audience.to(self.device)
 
-        if self.use_audience:
+        if self.use_audience and (self.audience_loss_weight > 0 or self.audience_kl_loss_weight > 0):
             return self.net(x, t, item_content, audience)
         else:
             return self.net(x, t, item_content)

@@ -102,7 +102,8 @@ CiteULike:
     bc_dataset_class_name: CiteULikeWarmColdEndToEndForColdItemStartIdsDataset
     bc_loader_class_name: CiteULikeWarmColdEndToEndForColdItemStartDataLoader
     bwc_bpr_hist_dataset_class_name: CiteULikeWarmColdEndToEndForColdItemStartAndItemHistDataset
-    bwc_bpr_hist_loader_class_name: CiteULikeItemHistBPRDataLoader
+    # bwc_bpr_hist_loader_class_name: CiteULikeItemHistBPRDataLoader
+    bwc_bpr_hist_loader_class_name: CiteULikeBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:
@@ -248,7 +249,8 @@ XING:
     bwc_bpr_dataset_class_name: XINGBackboneEndToEndDataset
     bwc_bpr_loader_class_name: XINGBackboneEndToEndDataLoader
     bwc_bpr_hist_dataset_class_name: XINGWarmColdEndToEndForColdItemStartAndItemHistDataset
-    bwc_bpr_hist_loader_class_name: XINGItemHistBPRDataLoader
+    # bwc_bpr_hist_loader_class_name: XINGItemHistBPRDataLoader
+    bwc_bpr_hist_loader_class_name: XINGBackboneEndToEndDataLoader
     train:
         num_workers: 12
     test:

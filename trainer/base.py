@@ -1205,3 +1205,14 @@ class WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer(WarmColdEndToEn
         users, pos_items, neg_items = torch.tensor(users).to(self.device), torch.tensor(pos_items).to(self.device), torch.tensor(neg_items).to(self.device)
         rec_loss = self.loss(users, pos_items, neg_items, item_hist)
         return rec_loss
+
+
+class WarmColdEndToEndBackboneForColdItemStartAndOnlyInitItemHistTrainer(WarmColdEndToEndBackboneTrainer):
+    def __init__(self, rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
+        super(WarmColdEndToEndBackboneForColdItemStartAndOnlyInitItemHistTrainer, self).__init__(rec_models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
+        self.cold_rec_model = rec_models[0]
+        
+    def build_model(self):
+        self.rec_model.init_train_item_hist(self.train_loader.dataset)
+        super().build_model()
+

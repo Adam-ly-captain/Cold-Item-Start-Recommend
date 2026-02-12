@@ -1,4 +1,4 @@
-from .base import WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer, WarmColdEndToEndBackboneTrainer
+from .base import WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer, WarmColdEndToEndBackboneForColdItemStartAndOnlyInitItemHistTrainer
 
 
 class MIDDIMHistEndToEndTrainer(WarmColdEndToEndBackboneForColdItemStartAndItemHistTrainer):
@@ -42,7 +42,7 @@ class MIDDIMHistEndToEndTrainer(WarmColdEndToEndBackboneForColdItemStartAndItemH
         return loss_dict
 
 
-class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneTrainer):
+class MIDDIMEndToEndTrainer(WarmColdEndToEndBackboneForColdItemStartAndOnlyInitItemHistTrainer):
     def __init__(self, models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs):
         super(MIDDIMEndToEndTrainer, self).__init__(models, train_loader, valid_loader, test_loader, model_config, dataset_config, **kwargs)
     

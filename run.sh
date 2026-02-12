@@ -343,3 +343,11 @@ python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr_hist --backb
 python main.py --model MIDDIM --dataset XING         --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
 python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
 python main.py --model MIDDIM --dataset MovieLens-1M --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
+
+python main.py --model MIDDIM --dataset XING         --task bwc_bpr --backbone LightGCN --mode grid --notify
+python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr --backbone LightGCN --mode grid --notify
+
+python main.py --model MIDDIM --dataset XING         --task bwc_bpr --backbone BPRMF --mode grid --notify
+python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr --backbone BPRMF --mode grid --notify
+python main.py --model MIDDIM --dataset MovieLens-1M --task bwc_bpr --backbone BPRMF --mode grid --notify
+

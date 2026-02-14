@@ -52,6 +52,16 @@ python main.py --model Random --dataset CiteULike    --task bwc --backbone Light
 python main.py --model Random --dataset MovieLens-1M --task bwc --backbone LightGCN --mode train
 python main.py --model Random --dataset VG           --task bwc --backbone LightGCN --mode train
 
+python main.py --model Random --dataset XING         --task bwc --backbone BPRMF --mode grid
+python main.py --model Random --dataset CiteULike    --task bwc --backbone BPRMF --mode grid
+python main.py --model Random --dataset MovieLens-1M --task bwc --backbone BPRMF --mode grid
+python main.py --model Random --dataset VG           --task bwc --backbone BPRMF --mode grid
+
+python main.py --model Random --dataset XING         --task bwc --backbone LightGCN --mode grid
+python main.py --model Random --dataset CiteULike    --task bwc --backbone LightGCN --mode grid
+python main.py --model Random --dataset MovieLens-1M --task bwc --backbone LightGCN --mode grid
+python main.py --model Random --dataset VG           --task bwc --backbone LightGCN --mode grid
+
 
 # --------------------------- run GoRec --------------------------------
 python main.py --model GoRec --dataset baby --task cold_item_start --mode train --tensorboard
@@ -60,12 +70,25 @@ python main.py --model GoRec --dataset CiteULike --task cold_item_start --mode t
 python main.py --model GoRec --dataset CiteULike --task bwc --mode train --tensorboard
 python main.py --model GoRec --dataset MovieLens-1M --task bwc --mode train --tensorboard
 
+python main.py --model GoRec --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model GoRec --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model GoRec --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model GoRec --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+
+
 # --------------------------- run CVAR --------------------------------
 python main.py --model CVAR --dataset baby --task cold_item_start --mode train --tensorboard
 python main.py --model CVAR --dataset CiteULike --task cold_item_start --mode train --tensorboard
 
 python main.py --model CVAR --dataset CiteULike --task bwc --mode train --tensorboard
 python main.py --model CVAR --dataset MovieLens-1M --task bwc --mode train --tensorboard
+
+python main.py --model CVAR --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model CVAR --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model CVAR --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model CVAR --dataset CiteULike --task bwc --backbone LightGCN --mode grid
 
 
 # --------------------------- run CVAE --------------------------------
@@ -84,6 +107,12 @@ python main.py --model CVAE --dataset VG           --task bwc --backbone LightGC
 
 python main.py --model CVAE --dataset VG --task bwc --mode grid
 
+python main.py --model CVAE --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model CVAE --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model CVAE --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model CVAE --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+
 
 # --------------------------- run DropoutNet ----------------------------
 python main.py --model DropoutNet --dataset baby --task cold_item_start --mode train --tensorboard
@@ -92,6 +121,12 @@ python main.py --model DropoutNet --dataset CiteULike --task cold_item_start --m
 python main.py --model DropoutNet --dataset CiteULike       --task bwc --backbone BPRMF --mode train --tensorboard
 python main.py --model DropoutNet --dataset MovieLens-1M    --task bwc --backbone BPRMF --mode train --tensorboard
 python main.py --model DropoutNet --dataset MovieLens-1M-v2 --task bwc --backbone BPRMF --mode train --tensorboard
+
+python main.py --model DropoutNet --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model DropoutNet --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model DropoutNet --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model DropoutNet --dataset CiteULike --task bwc --backbone LightGCN --mode grid
 
 
 # --------------------------- run CLCRec --------------------------------
@@ -102,6 +137,12 @@ python main.py --model CLCRec --dataset MovieLens-1M --task both --mode train --
 python main.py --model CLCRec --dataset MovieLens-20M --task both --mode train --tensorboard
 python main.py --model CLCRec --dataset VG --task both --mode train --tensorboard
 
+python main.py --model CLCRec --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model CLCRec --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model CLCRec --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model CLCRec --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+
 
 # --------------------------- run CCFCRec --------------------------------
 python main.py --model CCFCRec --dataset baby --task sc_both --mode train --tensorboard
@@ -110,6 +151,12 @@ python main.py --model CCFCRec --dataset CiteULike --task sc_both --mode train -
 python main.py --model CCFCRec --dataset MovieLens-1M --task sc_both --mode train --tensorboard
 python main.py --model CCFCRec --dataset MovieLens-20M --task sc_both --mode train --tensorboard
 
+python main.py --model CCFCRec --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model CCFCRec --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model CCFCRec --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model CCFCRec --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+
 
 # --------------------------- run GAR -----------------------------------
 python main.py --model GAR --dataset baby --task cold_item_start --mode train --tensorboard  # original GAR
@@ -117,6 +164,12 @@ python main.py --model GAR --dataset baby --task cold_item_start_bpr --mode trai
 python main.py --model GAR --dataset VG --task cold_item_start_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
 
 python main.py --model GAR --dataset CiteULike --task bwc_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
+
+python main.py --model GAR --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model GAR --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model GAR --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model GAR --dataset CiteULike --task bwc --backbone LightGCN --mode grid
 
 
 # --------------------------- run ALDI -----------------------------------
@@ -138,6 +191,12 @@ python main.py --model ALDI --dataset CiteULike     --task bwc_bpr --backbone Li
 python main.py --model ALDI --dataset MovieLens-1M  --task bwc_bpr --backbone LightGCN --mode train --tensorboard
 python main.py --model ALDI --dataset MovieLens-20M --task bwc_bpr --backbone LightGCN --mode train --tensorboard
 python main.py --model ALDI --dataset VG            --task bwc_bpr --backbone LightGCN --mode train --tensorboard
+
+python main.py --model ALDI --dataset XING      --task bwc --backbone BPRMF --mode grid
+python main.py --model ALDI --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+
+python main.py --model ALDI --dataset XING      --task bwc --backbone LightGCN --mode grid
+python main.py --model ALDI --dataset CiteULike --task bwc --backbone LightGCN --mode grid
 
 
 # --------------------------- run USIM ----------------------------------
@@ -164,6 +223,12 @@ python main.py --model USIM --dataset MovieLens-1M-v2 --task rl --backbone BPRMF
 python main.py --model USIM --dataset MovieLens-20M   --task rl --backbone BPRMF --mode train --tensorboard  # H800
 python main.py --model USIM --dataset VG              --task rl --backbone BPRMF --mode train --tensorboard
 
+python main.py --model USIM --dataset XING            --task rl --backbone LightGCN --mode train --tensorboard  # vGPU-48G
+python main.py --model USIM --dataset CiteULike       --task rl --backbone LightGCN --mode train --tensorboard  # vGPU-48G
+python main.py --model USIM --dataset MovieLens-1M    --task rl --backbone LightGCN --mode train --tensorboard  # H800
+python main.py --model USIM --dataset MovieLens-1M-v2 --task rl --backbone LightGCN --mode train --tensorboard  # H800
+python main.py --model USIM --dataset MovieLens-20M   --task rl --backbone LightGCN --mode train --tensorboard  # H800
+python main.py --model USIM --dataset VG              --task rl --backbone LightGCN --mode train --tensorboard
 
 # --------------------------- run MDCVAE --------------------------------
 python main.py --model MDCVAE --dataset baby      --task cold_item_start --mode train --tensorboard
@@ -343,11 +408,3 @@ python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr_hist --backb
 python main.py --model MIDDIM --dataset XING         --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
 python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
 python main.py --model MIDDIM --dataset MovieLens-1M --task bwc_bpr_hist --backbone BPRMF --mode grid --notify
-
-python main.py --model MIDDIM --dataset XING         --task bwc_bpr --backbone LightGCN --mode grid --notify
-python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr --backbone LightGCN --mode grid --notify
-
-python main.py --model MIDDIM --dataset XING         --task bwc_bpr --backbone BPRMF --mode grid --notify
-python main.py --model MIDDIM --dataset CiteULike    --task bwc_bpr --backbone BPRMF --mode grid --notify
-python main.py --model MIDDIM --dataset MovieLens-1M --task bwc_bpr --backbone BPRMF --mode grid --notify
-

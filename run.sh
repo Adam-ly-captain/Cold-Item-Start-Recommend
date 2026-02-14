@@ -248,6 +248,16 @@ python main.py --model DMCIR --dataset CiteULike       --task bwc_bpr --backbone
 python main.py --model DMCIR --dataset MovieLens-1M    --task bwc_bpr --backbone LightGCN --mode train
 python main.py --model DMCIR --dataset MovieLens-1M-v2 --task bwc_bpr --backbone LightGCN --mode train
 
+python main.py --model DMCIR --dataset XING         --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model DMCIR --dataset CiteULike    --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model DMCIR --dataset MovieLens-1M --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model DMCIR --dataset VG           --task bwc_bpr --backbone BPRMF --mode grid
+
+python main.py --model DMCIR --dataset XING         --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model DMCIR --dataset CiteULike    --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model DMCIR --dataset MovieLens-1M --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model DMCIR --dataset VG           --task bwc_bpr --backbone LightGCN --mode grid
+
 
 # --------------------------- run CSDM --------------------------------
 python main.py --model CSDM --dataset XING            --task bwc_bpr --backbone BPRMF --mode train
@@ -259,6 +269,16 @@ python main.py --model CSDM --dataset XING            --task bwc_bpr --backbone 
 python main.py --model CSDM --dataset CiteULike       --task bwc_bpr --backbone LightGCN --mode train
 python main.py --model CSDM --dataset MovieLens-1M    --task bwc_bpr --backbone LightGCN --mode train
 python main.py --model CSDM --dataset MovieLens-1M-v2 --task bwc_bpr --backbone LightGCN --mode train
+
+python main.py --model CSDM --dataset XING         --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model CSDM --dataset CiteULike    --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model CSDM --dataset MovieLens-1M --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model CSDM --dataset VG           --task bwc_bpr --backbone BPRMF --mode grid
+
+python main.py --model CSDM --dataset XING         --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model CSDM --dataset CiteULike    --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model CSDM --dataset MovieLens-1M --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model CSDM --dataset VG           --task bwc_bpr --backbone LightGCN --mode grid
 
 
 # --------------------------- run DDPM --------------------------------

@@ -15,12 +15,21 @@ from torch.distributions import Categorical
 
 
 class Buffer:
-    def __init__(self, max_len):
-         self.buffer = deque(maxlen=max_len)
+    """
+    Memory-efficient buffer that stores sparse mask indices instead of dense masks.
+    For XING dataset with 106k users, this reduces memory from ~6GB to ~50MB.
+    """
+    def __init__(self, max_len, n_user=None):
+        self.buffer = deque(maxlen=max_len)
+        self.n_user = n_user  # Will be set when first mask_indices is added
 
-    def append(self, state, action, reward, next_state, dones, mask):
-        transition = (state, action, reward, next_state, dones, mask)
-
+    def append(self, state, action, reward, next_state, dones, mask_indices):
+        """
+        Args:
+            mask_indices: tuple of (pos_indices, neg_indices, topk_indices, max_indices)
+                         Each is a tensor of shape [batch_size, k]
+        """
+        transition = (state, action, reward, next_state, dones, mask_indices)
         self.buffer.append(transition)
 
     def sample(self, batch_size, device):
@@ -31,16 +40,22 @@ class Buffer:
         batch_reward = [t[2] for t in batch]
         batch_next_state = [t[3] for t in batch]
         batch_dones = [t[4] for t in batch]
-        batch_mask = [t[5] for t in batch]
+        batch_mask_indices = [t[5] for t in batch]
 
         batch_state = torch.cat(batch_state, dim=0)
         batch_action = torch.cat(batch_action, dim=0)
         batch_reward = torch.cat(batch_reward, dim=0)
         batch_next_state = torch.cat(batch_next_state, dim=0)
         batch_dones = torch.cat(batch_dones, dim=0)
-        batch_mask = torch.cat(batch_mask, dim=0)
 
-        return batch_state, batch_action, batch_reward, batch_next_state, batch_dones, batch_mask
+        # Reconstruct mask from sparse indices - do this lazily in optimize()
+        # Just concatenate the indices for now
+        pos_indices = torch.cat([m[0] for m in batch_mask_indices], dim=0)
+        neg_indices = torch.cat([m[1] for m in batch_mask_indices], dim=0)
+        topk_indices = torch.cat([m[2] for m in batch_mask_indices], dim=0)
+        max_indices = torch.cat([m[3] for m in batch_mask_indices], dim=0)
+
+        return batch_state, batch_action, batch_reward, batch_next_state, batch_dones, (pos_indices, neg_indices, topk_indices, max_indices)
 
     def clear(self):
         self.buffer.clear()
@@ -312,64 +327,135 @@ class USIM(ColdItemStartModel):
                                            self.actor.parameters()):
                 target_param.data.copy_(target_param.data)
 
+    def _reconstruct_mask_batch(self, pos_indices, neg_indices, topk_indices, max_indices, batch_size):
+        """Reconstruct mask from sparse indices for a batch."""
+        device = self.device
+        mask_pos = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_neg = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_user = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_max = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+
+        mask_pos.scatter_(1, pos_indices, True)
+        mask_neg.scatter_(1, neg_indices, True)
+        mask_user.scatter_(1, topk_indices, True)
+        mask_max.scatter_(1, max_indices, True)
+
+        mask = mask_pos & mask_user
+        empty_rows = ~mask.any(dim=-1)
+        mask[empty_rows] = mask_pos[empty_rows]
+        mask = mask | mask_neg
+        mask = mask & ~mask_max
+
+        return mask
+
     def optimize(self, actor_optimizer, critic_optimizer):
-        # update critic
-        batch_state, batch_action, batch_reward, batch_next_state, batch_dones, batch_mask = self.buffer.sample(self.buffer_max_len * self.sample_buffer_multiple, self.device)
+        """
+        Memory-optimized PPO update using mini-batch processing.
+        For large user counts (e.g., XING: 106k users), processing all samples at once
+        would require ~6GB+ for mask tensors alone. Mini-batching reduces peak memory.
+        """
+        # Sample from buffer - returns sparse indices
+        batch_state, batch_action, batch_reward, batch_next_state, batch_dones, mask_indices = \
+            self.buffer.sample(self.buffer_max_len * self.sample_buffer_multiple, self.device)
         batch_dones = batch_dones.float().unsqueeze(1)
 
-        with (torch.no_grad()):
-            target_probs = self.target_actor.get_log_probs2(batch_state, batch_action, batch_mask)
-            #target_probs = self.target_actor.get_log_probs(batch_state, batch_action)
-            target_Q = batch_reward.unsqueeze(1) + self.discount * torch.mul(self.target_critic(batch_next_state), (1 - batch_dones)) #0.99 is the discount
+        pos_indices, neg_indices, topk_indices, max_indices = mask_indices
+        total_samples = batch_state.shape[0]
+
+        # Use mini-batch size to control memory usage
+        # For XING (106k users), each mini-batch mask is ~430MB at mini_batch_size=4096
+        mini_batch_size = min(4096, total_samples)
+
+        # Pre-compute target values (no gradient needed)
+        with torch.no_grad():
+            target_Q = batch_reward.unsqueeze(1) + self.discount * torch.mul(
+                self.target_critic(batch_next_state), (1 - batch_dones))
             advantage = target_Q - self.target_critic(batch_state)
+
+            # Compute target_probs in mini-batches to save memory
+            target_probs_list = []
+            for start_idx in range(0, total_samples, mini_batch_size):
+                end_idx = min(start_idx + mini_batch_size, total_samples)
+                mini_mask = self._reconstruct_mask_batch(
+                    pos_indices[start_idx:end_idx],
+                    neg_indices[start_idx:end_idx],
+                    topk_indices[start_idx:end_idx],
+                    max_indices[start_idx:end_idx],
+                    end_idx - start_idx
+                )
+                mini_target_probs = self.target_actor.get_log_probs2(
+                    batch_state[start_idx:end_idx],
+                    batch_action[start_idx:end_idx],
+                    mini_mask
+                )
+                target_probs_list.append(mini_target_probs)
+                del mini_mask
+            target_probs = torch.cat(target_probs_list, dim=0)
 
         total_actor_loss = 0
         total_critic_loss = 0
+
         for _ in range(5):
+            # Process in mini-batches to reduce peak memory
+            actor_loss_accum = 0
+            critic_loss_accum = 0
 
-            Q = self.critic(batch_state)
-            #advantage = (target_Q - Q).detach()
-            log_probs = self.actor.get_log_probs2(batch_state, batch_action, batch_mask)
-            #log_probs = self.actor.get_log_probs(batch_state, batch_action)
-            ratio = torch.exp(log_probs - target_probs)
-            surr1 = ratio * advantage.squeeze()
-            surr2 = torch.clamp(ratio, 1 - 0.2, 1 + 0.2) * advantage.squeeze() # 截断
-            #prob_distri = self.actor.state_mask_probs(batch_state, batch_mask) + 1e-8
-            #log = torch.log(prob_distri)
-            # if torch.isnan(log).any() == True:
-            #     print(log)
-            #entropy = - torch.mean(torch.sum(prob_distri * log, dim=1))
-            actor_loss = torch.mean(-torch.min(surr1, surr2)) #+ 0.005 * entropy #PPO loss
+            for start_idx in range(0, total_samples, mini_batch_size):
+                end_idx = min(start_idx + mini_batch_size, total_samples)
+                mini_batch_size_actual = end_idx - start_idx
 
-            # for name, param in self.critic.named_parameters():
-            #     param.register_hook(self.print_grad)
-            # agu_batch_state1 = torch.rand_like(batch_state).to(self.device) * self.noise_rate2 + batch_state
-            # agu_batch_state2 = torch.rand_like(batch_state).to(self.device) * self.noise_rate2 + batch_state
-            # agu_batch_state1 = torch.randn(batch_state.size()).to(self.device) * self.noise_rate + batch_state
-            # agu_batch_state2 = torch.randn(batch_state.size()).to(self.device) * self.noise_rate + batch_state
+                # Reconstruct mask for this mini-batch
+                mini_mask = self._reconstruct_mask_batch(
+                    pos_indices[start_idx:end_idx],
+                    neg_indices[start_idx:end_idx],
+                    topk_indices[start_idx:end_idx],
+                    max_indices[start_idx:end_idx],
+                    mini_batch_size_actual
+                )
 
-            # avg_agu_Q = (self.critic(agu_batch_state1) + self.critic(agu_batch_state2)) / 2
-            #indices = torch.randperm(Q.shape[0])
-            #random_Q = Q[indices]
-            #random_Q = self.critic(batch_next_state)
-            # contrastive_loss = F.sigmoid(torch.pow(random_Q - avg_agu_Q, 2) - torch.pow(Q - avg_agu_Q, 2))
-            # contrastive_loss = - torch.log(contrastive_loss)
-            #contrastive_loss = torch.mean(torch.log(F.sigmoid(torch.pow(Q - avg_agu_Q, 2))))
-            #contrastive_loss = torch.mean(F.mse_loss(Q, avg_agu_Q))
-            critic_loss = torch.mean(F.mse_loss(Q, target_Q.detach())) #+ contrastive_loss.mean()
+                # Critic loss
+                Q = self.critic(batch_state[start_idx:end_idx])
+                mini_critic_loss = F.mse_loss(Q, target_Q[start_idx:end_idx].detach())
 
-            actor_optimizer.zero_grad()
-            critic_optimizer.zero_grad()
-            actor_loss.backward()
-            critic_loss.backward()
+                # Actor loss (PPO)
+                log_probs = self.actor.get_log_probs2(
+                    batch_state[start_idx:end_idx],
+                    batch_action[start_idx:end_idx],
+                    mini_mask
+                )
+                ratio = torch.exp(log_probs - target_probs[start_idx:end_idx])
+                mini_advantage = advantage[start_idx:end_idx].squeeze()
+                surr1 = ratio * mini_advantage
+                surr2 = torch.clamp(ratio, 1 - 0.2, 1 + 0.2) * mini_advantage
+                mini_actor_loss = -torch.min(surr1, surr2).mean()
+
+                # Scale loss by mini-batch proportion for correct gradient accumulation
+                scale = mini_batch_size_actual / total_samples
+                scaled_actor_loss = mini_actor_loss * scale
+                scaled_critic_loss = mini_critic_loss * scale
+
+                # Backward pass for this mini-batch
+                scaled_actor_loss.backward()
+                scaled_critic_loss.backward()
+
+                actor_loss_accum += mini_actor_loss.item() * scale
+                critic_loss_accum += mini_critic_loss.item() * scale
+
+                # Free memory
+                del mini_mask, Q, log_probs
+
+            # Update parameters after processing all mini-batches
             actor_optimizer.step()
             critic_optimizer.step()
+            actor_optimizer.zero_grad()
+            critic_optimizer.zero_grad()
 
-            total_actor_loss += actor_loss
-            total_critic_loss += critic_loss
+            total_actor_loss += actor_loss_accum
+            total_critic_loss += critic_loss_accum
 
         self.hard_update()
-        return total_actor_loss, total_critic_loss, 
+        # Return as tensors for compatibility
+        return torch.tensor(total_actor_loss), torch.tensor(total_critic_loss), 
 
     def update_buffer(self, items, user_lists, item_contents):
         item = items
@@ -390,7 +476,7 @@ class USIM(ColdItemStartModel):
 
             for i in range(self.max_time): #每个item最多生成10个user
                 with torch.no_grad():
-                    action, mask = self.sample_from_negative_distance6(state, item_embedding, i, state_time, action_list)  # corresponding to section 3.4
+                    action, mask_indices = self.sample_from_negative_distance6(state, item_embedding, i, state_time, action_list)  # corresponding to section 3.4
                     if action_list is None:
                         action_list = action.unsqueeze(dim=1)
                     else:
@@ -404,7 +490,8 @@ class USIM(ColdItemStartModel):
                     index_state = torch.concat((state, state_time.unsqueeze(dim=1)), dim=1)
                     state_time = state_time - 1
                     index_next_state = torch.concat((next_state, state_time.unsqueeze(dim=1)), dim=1)
-                    self.buffer.append(index_state, action, reward, index_next_state, dones, mask.detach())
+                    # mask_indices is already detached tuple from sample_from_negative_distance6
+                    self.buffer.append(index_state, action, reward, index_next_state, dones, mask_indices)
                     state = next_state
                     if dones.all() == True:
                         break
@@ -633,6 +720,12 @@ class USIM(ColdItemStartModel):
         return state,action_list,reward_list,distance_list.squeeze()
 
     def sample_from_negative_distance6(self, state, target_state, i, state_time, action_list):
+        """
+        Memory-optimized version: returns sparse indices instead of dense mask.
+        This avoids storing [batch_size, n_user] tensors in buffer.
+        """
+        batch_size = len(state)
+        device = self.device
 
         distance_vector = target_state - state
         norms = torch.norm(self.user_embedding, p=2, dim=-1, keepdim=True)
@@ -642,88 +735,50 @@ class USIM(ColdItemStartModel):
         state_score = torch.matmul(target_state, self.user_embedding[:-1].T).detach()
 
         _, topk_user = state_score.topk(self.k2, dim=1, largest=True)
-        #topk_user = topk_user[:, torch.randperm(topk_user.size(1))]
-        #topk_user = topk_user[ : , 1 : -1]
 
-        dones = torch.zeros(len(distance_vector), dtype=torch.int32).to(self.device) + self.n_user - 1
+        dones = torch.zeros(batch_size, dtype=torch.int64, device=device) + self.n_user - 1
         _, positive_sample = sim.topk(self.k, dim=1, largest=True)
-        #sim2 = torch.abs(sim)
-        #_, neutrality_sample = sim2.topk(self.k, dim=1, largest=False)
-        #positive_sample = positive_sample[:, torch.randperm(positive_sample.size(1))]
-        #positive_sample = positive_sample[:,1:]
 
-        #从topk个user中和positive_sample中选择80%
-        #TODO   将采样改为不重复
-        #random_index1 = torch.randint(low=0, high=positive_sample.shape[1], size=(len(positive_sample), int(self.k))).to(self.device)
-        #random_index2 = torch.randint(low=0, high=topk_user.shape[1],size=(len(topk_user), int(self.k2))).to(self.device)
-        #positive_sample = torch.gather(positive_sample, dim=-1, index=random_index1)
-        #topk_user = torch.gather(topk_user, dim=-1, index=random_index2)
-
-        negative_sample = torch.randint(low=0, high=self.n_user - 1, size=((len(state),self.negative_k))).to(self.device)
-        # random_num = torch.rand(dones.size()) > 0.5
-        # dones = random_num.int().to(self.device) * dones
-        #random_num = torch.rand(dones.size()) > 0.3
-        #sim[:][1] = random_num.int().to(self.device) * sim[:][1]
-
+        negative_sample = torch.randint(low=0, high=self.n_user - 1, size=(batch_size, self.negative_k), device=device)
         negative_sample = torch.concat((negative_sample, dones.unsqueeze(dim=-1)), dim=-1)
-        # all = torch.concat((topk_user ,positive_sample ,negative_sample, dones.unsqueeze(dim=-1)), dim=-1)
-        # one_hot_neg = F.one_hot(negative_sample, num_classes=self.n_user).sum(dim=1)
-        one_hot_pos = F.one_hot(positive_sample, num_classes = self.n_user).sum(dim=1) >= 1
-        one_hot_neg = F.one_hot(negative_sample, num_classes = self.n_user).sum(dim=1) >= 1
-        one_hot_user = F.one_hot(topk_user, num_classes = self.n_user).sum(dim=1) >= 1
-        #frq_mask = one_hot_user.sum(dim=0) <20
-        #one_hot_pos_mask = F.one_hot(positive_mask, num_classes = self.n_user).sum(dim=1) >= 1
-        #one_hot_nue = F.one_hot(neutrality_sample, num_classes = self.n_user).sum(dim=1) >= 1
-        # bais_mask = one_hot_user.int().sum(dim=0) <= 15
-        # one_hot_user = one_hot_user * bais_mask
-        # one_hot_pos = self.one_hot_matirx[positive_sample]
-        # one_hot_neg = self.one_hot_matirx[negative_sample]
-        # one_hot_user = self.one_hot_matirx[topk_user]
-        # one_hot_pos = self.one_hot_matirx[positive_sample].sum(dim=1)
-        # one_hot_neg = self.one_hot_matirx[negative_sample].sum(dim=1)
-        # one_hot_user = self.one_hot_matirx[topk_user].sum(dim=1)
 
-        # if action_list != None:
-        #     mask = torch.logical_or(one_hot_pos, one_hot_user)
-        #     #mask = one_hot_pos * one_hot_user
-        #     mask = torch.logical_or(mask, one_hot_neg)
-        # else:
-        #     one_hot_action = F.one_hot(action_list, num_classes = self.n_user).sum(dim=1)
-        #     action_mask = torch.abs(1 - one_hot_action)
-        #     mask = torch.logical_or(one_hot_pos, one_hot_user)
-        #     # mask = one_hot_pos * one_hot_user
-        #     mask = torch.logical_or(mask, one_hot_neg)
-        #     mask = action_mask * mask
+        # Build mask for action sampling (temporary, not stored)
+        mask_pos = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_neg = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_user = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
 
-        # mask = torch.logical_or(one_hot_pos, one_hot_user)
-        # dropout_mask = (torch.rand(mask.shape) > 0.4).to(self.device)
-        # mask = mask * dropout_mask
+        mask_pos.scatter_(1, positive_sample, True)
+        mask_neg.scatter_(1, negative_sample, True)
+        mask_user.scatter_(1, topk_user, True)
 
-        mask = one_hot_pos * one_hot_user
-        #mask = torch.logical_or(one_hot_pos, one_hot_user)
-        index = (mask.sum(dim=-1) == 0).nonzero().flatten()
-        mask[index] = one_hot_pos[index]
-
-        mask = torch.logical_or(mask, one_hot_neg)
-        #mask = mask >= 1
+        mask = mask_pos & mask_user
+        empty_rows = ~mask.any(dim=-1)
+        mask[empty_rows] = mask_pos[empty_rows]
+        mask = mask | mask_neg
 
         index_state = torch.concat((state, state_time.unsqueeze(dim=1)), dim=1)
         sample_probs = self.target_actor.state_probs(index_state)
 
         _, max_index = sample_probs.topk(1, dim=-1)
-        random_num = (torch.rand(max_index.size()) > 0.8).to(self.device)
+        random_num = (torch.rand(max_index.size(), device=device) > 0.8)
         max_index = max_index * random_num
-        one_hot_max_index = F.one_hot(max_index, num_classes = self.n_user).sum(dim=1)>= 1
-        mask = mask * ~one_hot_max_index
 
-        masked_probs = sample_probs * mask.to(self.device)
-        masked_probs = masked_probs / masked_probs.sum(dim=-1).unsqueeze(dim=1)
+        mask_max = torch.zeros(batch_size, self.n_user, dtype=torch.bool, device=device)
+        mask_max.scatter_(1, max_index, True)
+        mask = mask & ~mask_max
+
+        masked_probs = sample_probs * mask
+        masked_probs = masked_probs / masked_probs.sum(dim=-1, keepdim=True)
 
         sampler = Categorical(masked_probs)
         action = sampler.sample()
-        #torch.cuda.empty_cache()
 
-        return action, mask
+        # Return sparse indices instead of dense mask (memory efficient for buffer storage)
+        # These indices can reconstruct the mask later in optimize()
+        mask_indices = (positive_sample.detach(), negative_sample.detach(),
+                       topk_user.detach(), max_index.detach())
+
+        return action, mask_indices
 
     def infer_step_by_step(self, content):
         action_list = None

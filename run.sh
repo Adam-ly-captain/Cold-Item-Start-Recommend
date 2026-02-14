@@ -137,11 +137,11 @@ python main.py --model CLCRec --dataset MovieLens-1M --task both --mode train --
 python main.py --model CLCRec --dataset MovieLens-20M --task both --mode train --tensorboard
 python main.py --model CLCRec --dataset VG --task both --mode train --tensorboard
 
-python main.py --model CLCRec --dataset XING      --task bwc --backbone BPRMF --mode grid
-python main.py --model CLCRec --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+python main.py --model CLCRec --dataset XING      --task both --backbone BPRMF --mode grid
+python main.py --model CLCRec --dataset CiteULike --task both --backbone BPRMF --mode grid
 
-python main.py --model CLCRec --dataset XING      --task bwc --backbone LightGCN --mode grid
-python main.py --model CLCRec --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+python main.py --model CLCRec --dataset XING      --task both --backbone LightGCN --mode grid
+python main.py --model CLCRec --dataset CiteULike --task both --backbone LightGCN --mode grid
 
 
 # --------------------------- run CCFCRec --------------------------------
@@ -151,11 +151,11 @@ python main.py --model CCFCRec --dataset CiteULike --task sc_both --mode train -
 python main.py --model CCFCRec --dataset MovieLens-1M --task sc_both --mode train --tensorboard
 python main.py --model CCFCRec --dataset MovieLens-20M --task sc_both --mode train --tensorboard
 
-python main.py --model CCFCRec --dataset XING      --task bwc --backbone BPRMF --mode grid
-python main.py --model CCFCRec --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+python main.py --model CCFCRec --dataset XING      --task sc_both --backbone BPRMF --mode grid
+python main.py --model CCFCRec --dataset CiteULike --task sc_both --backbone BPRMF --mode grid
 
-python main.py --model CCFCRec --dataset XING      --task bwc --backbone LightGCN --mode grid
-python main.py --model CCFCRec --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+python main.py --model CCFCRec --dataset XING      --task sc_both --backbone LightGCN --mode grid
+python main.py --model CCFCRec --dataset CiteULike --task sc_both --backbone LightGCN --mode grid
 
 
 # --------------------------- run GAR -----------------------------------
@@ -165,11 +165,11 @@ python main.py --model GAR --dataset VG --task cold_item_start_bpr --mode train 
 
 python main.py --model GAR --dataset CiteULike --task bwc_bpr --mode train --tensorboard  # simplified GARv2, `model_class_name` need to be changed before running in `model.yaml` 
 
-python main.py --model GAR --dataset XING      --task bwc --backbone BPRMF --mode grid
-python main.py --model GAR --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+python main.py --model GAR --dataset XING      --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model GAR --dataset CiteULike --task bwc_bpr --backbone BPRMF --mode grid
 
-python main.py --model GAR --dataset XING      --task bwc --backbone LightGCN --mode grid
-python main.py --model GAR --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+python main.py --model GAR --dataset XING      --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model GAR --dataset CiteULike --task bwc_bpr --backbone LightGCN --mode grid
 
 
 # --------------------------- run ALDI -----------------------------------
@@ -192,11 +192,11 @@ python main.py --model ALDI --dataset MovieLens-1M  --task bwc_bpr --backbone Li
 python main.py --model ALDI --dataset MovieLens-20M --task bwc_bpr --backbone LightGCN --mode train --tensorboard
 python main.py --model ALDI --dataset VG            --task bwc_bpr --backbone LightGCN --mode train --tensorboard
 
-python main.py --model ALDI --dataset XING      --task bwc --backbone BPRMF --mode grid
-python main.py --model ALDI --dataset CiteULike --task bwc --backbone BPRMF --mode grid
+python main.py --model ALDI --dataset XING      --task bwc_bpr --backbone BPRMF --mode grid
+python main.py --model ALDI --dataset CiteULike --task bwc_bpr --backbone BPRMF --mode grid
 
-python main.py --model ALDI --dataset XING      --task bwc --backbone LightGCN --mode grid
-python main.py --model ALDI --dataset CiteULike --task bwc --backbone LightGCN --mode grid
+python main.py --model ALDI --dataset XING      --task bwc_bpr --backbone LightGCN --mode grid
+python main.py --model ALDI --dataset CiteULike --task bwc_bpr --backbone LightGCN --mode grid
 
 
 # --------------------------- run USIM ----------------------------------

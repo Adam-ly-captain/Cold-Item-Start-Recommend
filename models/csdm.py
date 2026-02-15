@@ -101,17 +101,14 @@ class DiffusionBlock(nn.Module):
 
 class CSDMUnet(BaseComponent):
     """
-    Denoising network for CSDM - exactly matching original CSDM Unet.
+    Denoising network for CSDM with optional condition input.
 
-    Key difference from condition-based networks:
-    - Does NOT receive side info condition as input
-    - Side info only participates through coupled x_T term
-    - Uses tanh activation and dropout (like original)
+    Two modes:
+    1. cond_dim=0: Original CSDM Unet (no condition input, side info only through coupled x_T)
+    2. cond_dim>0: Conditional CSDM Unet (side info as network condition + coupled x_T)
 
-    Original architecture (in_dims=[D,D,D], out_dims=[D,D,D], emb_size=2D):
-    - in_dims_temp = [D + 2D, D, D] = [3D, D, D]
-    - in_layers: zip([3D,D], [D,D]) = [Linear(3D→D), Linear(D→D)]
-    - out_layers: zip([D,D], [D,D]) = [Linear(D→D), Linear(D→D)]
+    Condition fusion: cond_emb is ADDED to time_emb (not concatenated)
+    This is more effective and doesn't change the network architecture.
     """
     def __init__(
         self,
@@ -120,7 +117,9 @@ class CSDMUnet(BaseComponent):
         out_dims=None,
         time_emb_dim=32,
         norm=False,
-        dropout=0.5
+        dropout=0.5,
+        cond_dim=0,
+        cond_emb_dim=None
     ):
         super().__init__()
         # Default: matching original CSDM with in_dims=[emb_dim]*3, out_dims=[emb_dim]*3
@@ -134,14 +133,23 @@ class CSDMUnet(BaseComponent):
         self.emb_dim = emb_dim
         self.time_emb_dim = time_emb_dim
         self.norm = norm
+        self.cond_dim = cond_dim
+
+        # Condition embedding (if using condition)
+        # cond_emb is projected to time_emb_dim and ADDED to time_emb
+        if cond_dim > 0:
+            self.cond_emb_dim = time_emb_dim  # Must match time_emb_dim for addition
+            self.cond_layer = nn.Linear(cond_dim, time_emb_dim)
+        else:
+            self.cond_emb_dim = 0
+            self.cond_layer = None
 
         # Time embedding layer
         self.emb_layer = nn.Linear(time_emb_dim, time_emb_dim)
 
-        # Input layers: first layer receives [x, time_emb]
-        # Original: in_dims_temp = [in_dims[0] + time_emb_dim] + in_dims[1:]
+        # Input layers: first layer receives [x, time_emb] (cond_emb is added to time_emb)
+        # Architecture unchanged from original CSDM
         in_dims_temp = [in_dims[0] + time_emb_dim] + in_dims[1:]
-        # Original: zip(in_dims_temp[:-1], in_dims_temp[1:])
         self.in_layers = nn.ModuleList([
             nn.Linear(d_in, d_out) for d_in, d_out in zip(in_dims_temp[:-1], in_dims_temp[1:])
         ])
@@ -176,16 +184,29 @@ class CSDMUnet(BaseComponent):
         self.emb_layer.weight.data.normal_(0.0, std)
         self.emb_layer.bias.data.normal_(0.0, 0.001)
 
+        # Initialize condition layer if present
+        if self.cond_layer is not None:
+            size = self.cond_layer.weight.size()
+            fan_out, fan_in = size[0], size[1]
+            std = np.sqrt(2.0 / (fan_in + fan_out))
+            self.cond_layer.weight.data.normal_(0.0, std)
+            self.cond_layer.bias.data.normal_(0.0, 0.001)
+
     def forward(self, x, t, c=None):
         """
         Args:
             x: noisy embedding [batch, emb_dim]
             t: timesteps [batch]
-            c: ignored (for API compatibility with condition-based networks)
+            c: condition (side info) [batch, cond_dim], used if cond_dim > 0
         """
         # Sinusoidal time embedding
         time_emb = timestep_embedding(t, self.time_emb_dim).to(x.device)
         emb = self.emb_layer(time_emb)
+
+        # Add condition embedding to time embedding (if using condition)
+        if self.cond_layer is not None and c is not None:
+            cond_emb = self.cond_layer(c)
+            emb = emb + cond_emb  # Add instead of concat
 
         # Optional normalization
         if self.norm:
@@ -194,7 +215,7 @@ class CSDMUnet(BaseComponent):
         # Dropout
         x = self.drop(x)
 
-        # Concat x and time embedding
+        # Concat x and (time + cond) embedding
         h = torch.cat([x, emb], dim=-1)
 
         # Encoder layers with tanh
@@ -334,23 +355,42 @@ class CSDM(ColdItemStartModel):
         self._precompute_diffusion_coefficients()
 
         # Build denoising network - use CSDMUnet (matching original CSDM)
-        # Original CSDM Unet does NOT receive side info condition
-        # Side info only participates through coupled x_T term
+        # Two modes for CSDMUnet:
+        # 1. use_condition_input=False: Original CSDM (side info only through coupled x_T)
+        # 2. use_condition_input=True: Conditional CSDM (side info as network condition + coupled x_T)
         use_original_unet = self.model_config.get("use_original_unet", True)
+        use_condition_input = self.model_config.get("use_condition_input", True)  # Default: use condition
 
         if use_original_unet:
-            # Use original CSDM Unet architecture (no condition input)
+            # Use original CSDM Unet architecture
             # Original: Unet(in_dims=[emb_dim]*3, out_dims=[emb_dim]*3, emb_size=2*emb_dim)
             time_emb_dim = 2 * self.backbone_emb_dim  # original uses emb_size = 2 * emb_dim
-            self.net = CSDMUnet(
-                emb_dim=self.backbone_emb_dim,
-                in_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
-                out_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
-                time_emb_dim=time_emb_dim,
-                norm=False,
-                dropout=0.5
-            )
-            print(f"[CSDM] Using original CSDMUnet (no condition input)")
+
+            if use_condition_input:
+                # CSDMUnet with condition input (side info as network condition + coupled x_T)
+                # Condition embedding is ADDED to time embedding (not concatenated)
+                self.net = CSDMUnet(
+                    emb_dim=self.backbone_emb_dim,
+                    in_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
+                    out_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
+                    time_emb_dim=time_emb_dim,
+                    norm=False,
+                    dropout=0.5,
+                    cond_dim=self.side_info_dim
+                )
+                print(f"[CSDM] Using CSDMUnet with condition input (cond_dim={self.side_info_dim}, cond added to time_emb)")
+            else:
+                # Original CSDMUnet without condition input
+                self.net = CSDMUnet(
+                    emb_dim=self.backbone_emb_dim,
+                    in_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
+                    out_dims=[self.backbone_emb_dim, self.backbone_emb_dim, self.backbone_emb_dim],
+                    time_emb_dim=time_emb_dim,
+                    norm=False,
+                    dropout=0.5,
+                    cond_dim=0
+                )
+                print(f"[CSDM] Using original CSDMUnet (no condition input)")
         else:
             # Use condition-based network (like DDPM)
             self.net = CSDMDenoiseNet(
@@ -378,19 +418,36 @@ class CSDM(ColdItemStartModel):
         self.use_encoder_decoder = self.model_config.get("use_encoder_decoder", True)
 
         if self.coupled_weight > 0:
+            # encoder_p hidden dim (for multi-layer MLP)
+            encoder_p_hidden = self.model_config.get("encoder_p_hidden", 256)
+
             if self.use_encoder_decoder:
                 # Full encoder/decoder structure (original CSDM)
                 self.mean_encoder = nn.Linear(self.backbone_emb_dim, self.backbone_emb_dim)
-                self.mean_encoder_p = nn.Linear(self.side_info_dim, self.backbone_emb_dim)
+                # Multi-layer MLP for encoder_p (side_info -> embedding)
+                self.mean_encoder_p = nn.Sequential(
+                    nn.Linear(self.side_info_dim, encoder_p_hidden),
+                    nn.ReLU(),
+                    nn.Linear(encoder_p_hidden, encoder_p_hidden),
+                    nn.ReLU(),
+                    nn.Linear(encoder_p_hidden, self.backbone_emb_dim)
+                )
                 self.decoder = nn.Linear(self.backbone_emb_dim, self.backbone_emb_dim)
-                print(f"[CSDM] Using full encoder/decoder structure")
+                print(f"[CSDM] Using full encoder/decoder structure (encoder_p: {self.side_info_dim}->{encoder_p_hidden}->{self.backbone_emb_dim})")
             else:
                 # Simplified: only encoder_p to map side_info to embedding space
                 # x_0 = GT, x_T = encoder_p(side_info), output = DDIM result
                 self.mean_encoder = None
-                self.mean_encoder_p = nn.Linear(self.side_info_dim, self.backbone_emb_dim)
+                # Multi-layer MLP for encoder_p (side_info -> embedding)
+                self.mean_encoder_p = nn.Sequential(
+                    nn.Linear(self.side_info_dim, encoder_p_hidden),
+                    nn.ReLU(),
+                    nn.Linear(encoder_p_hidden, encoder_p_hidden),
+                    nn.ReLU(),
+                    nn.Linear(encoder_p_hidden, self.backbone_emb_dim)
+                )
                 self.decoder = None
-                print(f"[CSDM] Using simplified structure (no encoder/decoder, only encoder_p)")
+                print(f"[CSDM] Using simplified structure (encoder_p MLP: {self.side_info_dim}->{encoder_p_hidden}->{self.backbone_emb_dim})")
 
         print(f"[CSDM] Built with T={self.T}, timesteps={self.timesteps}")
         print(f"[CSDM] coupled_weight={self.coupled_weight}")
@@ -699,6 +756,10 @@ class CSDM(ColdItemStartModel):
         1. Noise prediction loss (main diffusion loss)
         2. Encoder-decoder reconstruction loss: decoder(mean_encoder(x)) ≈ x
         3. Alignment loss: mean_encoder_p(side_info) should be close to mean_encoder(GT)
+
+        CRITICAL: The align_loss is essential for training encoder_p!
+        Without downstream task supervision (like CTR), encoder_p has no gradient
+        to learn meaningful side_info -> embedding mapping.
         """
         batch_size = users.shape[0]
 
@@ -747,10 +808,12 @@ class CSDM(ColdItemStartModel):
                 total_loss += recon_loss
 
             # 3. Alignment loss: mean_encoder_p(side_info) ≈ x_0
-            # When use_encoder_decoder=True: x_T ≈ mean_encoder(GT)
-            # When use_encoder_decoder=False: x_T ≈ GT (direct supervision!)
-            if self.model_config.get("align_loss_weight", 0.0) > 0:
-                align_loss = F.mse_loss(x_T, x_0.detach()) * self.model_config.get("align_loss_weight", 0.0)
+            # CRITICAL: This is the key supervision for encoder_p!
+            # Without this, encoder_p cannot learn to map side_info to embedding space.
+            # Default weight is 1.0 to ensure encoder_p is properly trained.
+            align_weight = self.model_config.get("align_loss_weight", 1.0)
+            if align_weight > 0:
+                align_loss = F.mse_loss(x_T, x_0.detach()) * align_weight
                 loss_dict["align_loss"] = align_loss
                 total_loss += align_loss
 

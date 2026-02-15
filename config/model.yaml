@@ -106,6 +106,18 @@ BPRMF:
 
 ### cold start models
 Random:
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+
     model_class_name: Random
     trainer_class_name: RandomEndToEndTrainer
     optimizer: adam
@@ -128,6 +140,18 @@ Random:
 GoRec:
     ## special config
     num_clusters: 2000
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
 
     ## common config
     model_class_name: GoRec
@@ -156,6 +180,18 @@ GoRec:
 
 
 CVAR:
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+
     model_class_name: CVAR
     trainer_class_name: CVARTrainer
     bwc_trainer_class_name: CVAREndToEndTrainer
@@ -180,6 +216,23 @@ CVAR:
 
 
 CVAE:
+    CiteULike:
+        latent_dim: 128
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        VG:
+            latent_dim: [64, 128, 256]
+
     model_class_name: CVAE
     trainer_class_name: CVAETrainer
     bwc_trainer_class_name: CVAEEndToEndTrainer
@@ -194,8 +247,8 @@ CVAE:
     learning_rate: 0.0001
     # weight_decay: 1e-6
     kl_coeff: 1e-1
-    early_stopping_patience: 20  # set to 0 to disable early stopping
-    eval_interval: 2
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: cvae.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
@@ -208,6 +261,18 @@ DropoutNet:
     latent_dim: 128  # generate latent vector dimension in DropoutNet
     hidden_dims: [800, 400]  # hidden layer dimensions in DropoutNet
     dropout_rate: 0.5  # dropout rate in DropoutNet
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
 
     ## common config
     model_class_name: DropoutNet
@@ -240,6 +305,20 @@ CLCRec:
     hidden_dim: 256
     num_sample: 0.3
     neg_k: 256  # number of negative samples for contrastive learning
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                neg_k: [32]
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                neg_k: [32]
+                seed: [2024, 2025, 2026, 2027, 2028]
 
     ## common config
     model_class_name: CLCRec
@@ -278,6 +357,18 @@ GAR:
     g_steps: 3    # number of generator updates per batch (进一步增加生成器更新频率)
     latent_dim: 64  # latent dimension for item embeddings
     l2_lambda: 1e-4  # weight for L2 regularization
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
 
     ## common config
     model_class_name: GARv2  # GAR, GARv2
@@ -328,6 +419,24 @@ CCFCRec:
     pos_k: 10
     neg_k: 40
 
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                tau: [1.0]
+                pos_k: [5]
+                neg_k: [30]
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                tau: [0.05]
+                pos_k: [5]
+                neg_k: [20]
+                seed: [2024, 2025, 2026, 2027, 2028]
+
     ## common config
     model_class_name: CCFCRec
     trainer_class_name: CCFCRecTrainer
@@ -340,7 +449,7 @@ CCFCRec:
     # weight_init_std: 0.01
     learning_rate: 0.001
     # weight_decay: 1e-6
-    early_stopping_patience: 10  # set to 0 to disable early stopping
+    early_stopping_patience: 5  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: ccfcrec.pt
@@ -362,6 +471,18 @@ ALDI:
     freq_coef_a: 1.0        # frequency coefficient a in tanh(a*freq)
     freq_coef_M: 4.0        # maximum weight cap M in tanh(M)
     
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+
     ## common config
     model_class_name: ALDI
     trainer_class_name: ALDITrainer
@@ -378,14 +499,14 @@ ALDI:
     checkpoint_path: ./results/checkpoints
     pretrained_model: aldi.pt
     warm_backbone: True     # REQUIRED: ALDI needs CF backbone
-    seed: 2025
+    seed: 2026
     device: cuda
 
 
 USIM:
     ## special config - USIM hyperparameters
-    buffer_max_len: 1024
-    sample_buffer_multiple: 20
+    buffer_max_len: 512
+    sample_buffer_multiple: 1
     transition_rate: 0.07
     max_time: 9
     k: 20
@@ -408,9 +529,31 @@ USIM:
         mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_VG_369_2025-12-31_18-47-09_checkpoint.pt
     MovieLens-1M:
         mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_MovieLens-1M_5_2026-01-02_04-56-47_checkpoint.pt
+    MovieLens-1M-v2:
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_MovieLens-1M-v2_99_2026-01-14_02-37-56_checkpoint.pt
     XING:
-        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_LightGCN_XING_369_2025-12-31_18-47-16_checkpoint.pt
+        mlp_checkpoint_path: ./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_XING_237_2026-02-14_22-22-18_checkpoint.pt
     
+    grid:
+        CiteULike:
+            BPRMF:
+                buffer_max_len: [1024]
+                sample_buffer_multiple: [10]
+                mlp_checkpoint_path: [./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_CiteULike_66_2026-02-14_21-58-10_checkpoint.pt]
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                buffer_max_len: [1024]
+                sample_buffer_multiple: [10]
+                mlp_checkpoint_path: [./results/checkpoints/USIM-MLP/model/USIM-MLP_LightGCN_CiteULike_56_2026-02-14_21-58-19_checkpoint.pt]
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                mlp_checkpoint_path: [./results/checkpoints/USIM-MLP/model/USIM-MLP_BPRMF_XING_237_2026-02-14_22-22-18_checkpoint.pt]
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                mlp_checkpoint_path: [./results/checkpoints/USIM-MLP/model/USIM-MLP_LightGCN_CiteULike_56_2026-02-14_21-58-19_checkpoint.pt]
+                seed: [2024, 2025, 2026, 2027, 2028]
+
     ## common config
     model_class_name: USIM
     trainer_class_name: USIMTrainer
@@ -423,7 +566,7 @@ USIM:
     actor_weight_decay: 1e-6      # L2 regularization
     critic_learning_rate: 0.001
     critic_weight_decay: 1e-6      # L2 regularization
-    early_stopping_patience: 20
+    early_stopping_patience: 10
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
     pretrained_model: USIM.pt
@@ -440,6 +583,18 @@ USIM-MLP:
 
     CiteULike:
         weight_decay: 1e-4
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
     
     ## common config
     model_class_name: USIMMLP
@@ -516,23 +671,289 @@ MDCVAEv2:
     device: cuda
 
 
+DMCIR:
+    ## DMCIR special config - Diffusion parameters
+    d_max_t: 400              # max diffusion steps (T)
+    d_lb_type: 1              # 0: epsilon (noise) prediction, 1: x0 prediction
+    d_gamma: 1.0              # classifier-free guidance param (1.0 = no dropout)
+
+    ## Noise schedule
+    d_noise_mode: linear      # "linear" or "cosine"
+    d_start_beta: 0.0001      # starting beta value
+    d_end_beta: 0.03          # ending beta value
+    d_clip: [-1.0, 1.0]       # clip range for generated embeddings
+
+    ## Network architecture
+    d_cond_emb_dim: 200       # condition embedding dimension
+    d_moe_num_experts: 5      # number of experts in MoE (0 to disable MoE)
+    d_hlayers: [200, 200]     # hidden layers for main predictor
+    d_reg_w: 0.00001          # L2 regularization weight
+    d_time_emb_dim: 4         # time embedding dimension
+
+    ## Sampling
+    sample_batch_size: 256    # batch size for generating cold item embeddings
+    i_num_samples: 1          # number of samples to average (for stability)
+
+    ## Dataset-specific configs
+    CiteULike:
+        d_max_t: 150
+        d_end_beta: 0.03
+        d_cond_emb_dim: 200
+        d_moe_num_experts: 3
+        d_hlayers: [200, 200]
+        learning_rate: 0.001
+        early_stopping_patience: 5
+
+    XING:
+        d_max_t: 400
+        d_end_beta: 0.02
+        d_cond_emb_dim: 128
+        d_moe_num_experts: 5
+        d_hlayers: [128, 128]
+        learning_rate: 0.001
+
+    MovieLens-1M:
+        d_max_t: 300
+        d_end_beta: 0.02
+        d_cond_emb_dim: 400
+        d_moe_num_experts: 5
+        d_hlayers: [128, 128]
+        learning_rate: 0.001
+        d_time_emb_dim: 8
+        early_stopping_patience: 10  # set to 0 to disable early stopping
+
+    MovieLens-1M-v2:
+        d_max_t: 300
+        d_end_beta: 0.02
+        d_cond_emb_dim: 400
+        d_moe_num_experts: 5
+        d_hlayers: [128, 128]
+        learning_rate: 0.001
+        d_time_emb_dim: 8
+        early_stopping_patience: 10  # set to 0 to disable early stopping
+
+    VG:
+        d_max_t: 400
+        d_end_beta: 0.03
+        d_cond_emb_dim: 200
+        d_moe_num_experts: 5
+        d_hlayers: [200, 200]
+        learning_rate: 0.001
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+
+
+    ## Common config
+    model_class_name: DMCIR
+    trainer_class_name: DMCIREndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 400           # smaller batch size as in original paper
+    weight_init: uniform      # normal, xavier_normal, xavier_uniform, uniform
+    weight_init_std: 0.01
+    learning_rate: 0.001
+    early_stopping_patience: 5  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: dmcir.pt
+    warm_backbone: True       # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2026
+    device: cuda
+
+
+CSDM:
+    ## CSDM (Coupled Score-based Diffusion Model) special config
+    ## Key feature: coupled diffusion process with side information x_T as terminal condition
+    ##   x_t = sqrt(alpha_bar_t) * x_0 + c_t * x_T + sqrt(1 - alpha_bar_t) * epsilon
+
+    ## Diffusion parameters
+    time_steps: 100           # T: number of diffusion steps
+    w: 0.0                    # CFG weight (classifier-free guidance)
+    v: 0.5                    # variance interpolation
+    noise_scale: 1.0          # overall noise scale factor
+    noise_min: 0.0001         # beta_start
+    noise_max: 0.02           # beta_end
+    eta: 0.0                  # DDIM eta (0 = deterministic)
+    ddim_timesteps: 10        # number of DDIM sampling steps
+
+    ## Network architecture
+    mlp_latent_dim: 256       # hidden dimension of denoising network
+    time_emb_dim: 32          # time embedding dimension
+    cond_dim: 64              # condition embedding dimension
+    num_mlp_layers: 3         # number of residual blocks
+
+    ## Loss weights
+    noise_loss_weight: 1.0    # main noise prediction loss
+    recon_loss_weight: 0.0    # alignment loss between mean and mean_p
+    norm_loss_weight: 0.00    # norm alignment loss (not used)
+    cf_tau: 0.5               # temperature for contrastive loss
+    cf_nce_weight: 0.0        # contrastive NCE loss weight
+    neg_k: 1                  # number of negative samples
+
+    ## Sampling
+    sample_batch_size: 256    # batch size for generating cold item embeddings
+    cfg_drop_prob: 0.1        # classifier-free guidance dropout probability
+
+    ## Coupled diffusion
+    coupled_weight: 1.0       # 0.0 = pure DDPM, 1.0 = original CSDM with coupled diffusion
+    use_original_unet: True   # True = use original CSDM Unet (no condition), False = use condition-based network
+
+    ## Dataset-specific configs
+    CiteULike:
+        time_steps: 150
+        noise_max: 0.02
+        ddim_timesteps: 15
+        mlp_latent_dim: 256
+        time_emb_dim: 4
+        cond_dim: 64
+        num_mlp_layers: 4
+        block_hidden_dim: 128
+        noise_loss_weight: 1.0
+        recon_loss_weight: 0.0
+        align_loss_weight: 1.0    # 训练 encoder_p
+        e2e_loss_weight: 0.0
+        norm_loss_weight: 0.00
+        cf_nce_weight: 0.0
+        coupled_weight: 1.0
+        use_original_unet: True
+        use_condition_input: False
+        use_encoder_decoder: False
+        encoder_p_hidden: 512
+        skip_diffusion: True      # 跳过 diffusion，直接用 encoder_p 输出
+        learning_rate: 0.001
+        early_stopping_patience: 10
+
+    XING:
+        time_steps: 300
+        noise_max: 0.02
+        ddim_timesteps: 30
+        mlp_latent_dim: 256
+        time_emb_dim: 4
+        cond_dim: 200
+        num_mlp_layers: 4
+        block_hidden_dim: 128
+        noise_loss_weight: 1.0
+        recon_loss_weight: 0.0
+        align_loss_weight: 1.0
+        norm_loss_weight: 0.0
+        cf_nce_weight: 0.0
+        coupled_weight: 1.0
+        use_condition_input: False
+        use_encoder_decoder: False
+        encoder_p_hidden: 512     # 多层 MLP
+        skip_diffusion: True      # 跳过 diffusion
+        learning_rate: 0.001
+        early_stopping_patience: 10
+
+    MovieLens-1M:
+        time_steps: 300
+        noise_max: 0.02
+        ddim_timesteps: 30
+        mlp_latent_dim: 256
+        time_emb_dim: 8
+        cond_dim: 64
+        num_mlp_layers: 4
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        cf_nce_weight: 0.5
+        coupled_weight: 1.0
+        learning_rate: 0.001
+        early_stopping_patience: 10
+
+    MovieLens-1M-v2:
+        time_steps: 300
+        noise_max: 0.02
+        ddim_timesteps: 30
+        mlp_latent_dim: 256
+        time_emb_dim: 8
+        cond_dim: 64
+        num_mlp_layers: 4
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        cf_nce_weight: 0.5
+        coupled_weight: 1.0
+        learning_rate: 0.001
+        early_stopping_patience: 10
+
+    VG:
+        time_steps: 100
+        noise_max: 0.02
+        ddim_timesteps: 20
+        mlp_latent_dim: 512
+        time_emb_dim: 4
+        cond_dim: 200
+        num_mlp_layers: 4
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        cf_nce_weight: 0.5
+        coupled_weight: 1.0
+        learning_rate: 0.001
+
+    grid:
+        CiteULike:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+        XING:
+            BPRMF:
+                seed: [2024, 2025, 2026, 2027, 2028]
+            LightGCN:
+                seed: [2024, 2025, 2026, 2027, 2028]
+
+
+    ## Common config
+    model_class_name: CSDM
+    trainer_class_name: CSDMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048          # batch size for training
+    weight_init: uniform      # normal, xavier_normal, xavier_uniform, uniform
+    weight_init_std: 0.01
+    learning_rate: 0.001
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: csdm.pt
+    warm_backbone: True       # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
 DDPM:
     ## special config
     CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
         time_steps: 150  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
-        time_emb_dim: 64  # 从32增加到64
-        w: 0.0 
+        time_emb_dim: 4  # eps or v: 64, x: 4
+        w: 0.0
+        beta: 0.02
         sample_batch_size: 256
         cfg_drop_prob: 0.0
         num_mlp_layers: 4
         cond_dim: 64  # condition embedding dimension
-        recon_loss_weight: 0.5
+        block_hidden_dim: 128   # eps or v: 512,  x: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.0
         norm_loss_weight: 0.05  # can be used to ablation study
         ss_loss_weight: 0.0
-        l2_reg_weight: 0.0  # not good as norm loss
+        l2_reg_weight: 0.0000  # not good as norm loss
         cf_tau: 1
-        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_nce_weight: 0.0  # can be used to ablation study
         cf_bpr_weight: 0.0  # not good as nce loss
         neg_k: 1
         al_loss:
@@ -540,39 +961,45 @@ DDPM:
             rating_loss_weight: 0.9
             ranking_loss_weight: 0.05
             ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
         weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
-        seed: 2028
+        early_stopping_patience: 10  # set to 0 to disable early stopping
+        seed: 2026
 
     XING:
-        time_steps: 700  # 从2000降到100,减少误差累积和推理时间
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
-        time_emb_dim: 64  # 从32增加到64
+        time_emb_dim: 4  # 从32增加到64
         w: 0.0  # 推理时不用CFG,设为0
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
         num_mlp_layers: 4
         cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
         ss_loss_weight: 0.0
         l2_reg_weight: 0.0
         cf_tau: 1
-        cf_nce_weight: 1.0
+        cf_nce_weight: 0.5
         neg_k: 1
-        seed: 2026
+        seed: 2027
         
     VG:
-        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 512  # 从128增加到256,提升表达能力
-        time_emb_dim: 128  # 从32增加到64
+        time_emb_dim: 4  # 从32增加到64
         w: 0.0  # 推理时不用CFG,设为0
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
         num_mlp_layers: 4
-        cond_dim: 256  # condition embedding dimension
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
-        ss_loss_weight: 0.5
+        ss_loss_weight: 0.0
         l2_reg_weight: 0.0
         cf_tau: 1
         cf_nce_weight: 0.5
@@ -581,14 +1008,17 @@ DDPM:
         seed: 2025
 
     MovieLens-1M:
+        lb_type: 1
         time_steps: 300  # 从2000降到100,减少误差累积和推理时间
         mlp_latent_dim: 256  # 从128增加到256,提升表达能力
-        time_emb_dim: 64  # 从32增加到64
+        time_emb_dim: 8  # 从32增加到64
         w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
         sample_batch_size: 256  # 从128增加到256,加快采样
         cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
         num_mlp_layers: 4
         cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
         recon_loss_weight: 0.5
         norm_loss_weight: 0.05
         ss_loss_weight: 0.0
@@ -596,8 +1026,128 @@ DDPM:
         cf_tau: 1
         cf_nce_weight: 0.5
         cf_bpr_weight: 0.0
-        neg_k: 1    
+        neg_k: 1  
         seed: 2025
+    
+    MovieLens-1M-v2:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1  
+        seed: 2025
+
+    grid:
+        CiteULike:
+            BPRMF:
+                lb_type: [1]
+                time_steps: [150]
+                beta: [0.02]
+                recon_loss_weight: [0.5]
+                time_emb_dim: [4]
+                block_hidden_dim: [128]
+                cf_nce_weight: [0.5]
+                cond_dim: [64]
+                mlp_latent_dim: [256]
+                cf_tau: [1.0]
+                norm_loss_weight: [0.05, 0.1, 0.2]
+
+            LightGCN:
+                lb_type: [1, 0, 2]
+                time_steps: [150]
+                beta: [0.02]
+                norm_loss_weight: [0.0, 0.05]
+                # mlp_latent_dim: [256, 512]
+                # cond_dim: [128, 200]
+                # recon_loss_weight: [0.5]
+                # beta: [0.03, 0.05]
+                # block_hidden_dim: [512, 768]
+                # cf_nce_weight: [0.5, 0.0, 1.0]
+                # neg_k: [1, 5]
+
+        XING:
+            BPRMF:
+                # lb_type: [1]
+                lb_type: [0]
+                time_steps: [300]
+                recon_loss_weight: [1.5]
+                beta: [0.02]
+                cf_nce_weight: [0.5]
+                cf_tau: [1.0]
+                # time_emb_dim: [4]
+                time_emb_dim: [64]
+                block_hidden_dim: [512]
+                noise_loss_weight: [1.0]
+
+            LightGCN:
+                lb_type: [1]
+                time_steps: [450]
+                # mlp_latent_dim: [512, 768]
+                recon_loss_weight: [0.2]
+                # beta: [0.05]
+                beta: [0.02]
+                time_emb_dim: [16]
+                block_hidden_dim: [512]
+                cf_nce_weight: [0.5]
+                # neg_k: [1, 5]
+
+        MovieLens-1M:
+            LightGCN:
+                lb_type: [0]
+                time_steps: [280]
+                cf_nce_weight: [0.5]
+                recon_loss_weight: [1.0]
+                cond_dim: [64]
+                time_emb_dim: [32]
+                block_hidden_dim: [512]
+                beta: [0.02]
+                neg_k: [1]
+                cf_tau: [0.5]
+                num_mlp_layers: [4]
+                noise_loss_weight: [1.0]
+                norm_loss_weight: [0.0, 0.05]
+                # seed: [2025, 2026]
+
+            BPRMF:
+                lb_type: [0, 1, 2]
+                time_steps: [175]
+                recon_loss_weight: [1.0]
+                cond_dim: [128]
+                cf_nce_weight: [1.0]
+                beta: [0.02]
+                time_emb_dim: [64, 32, 16, 4]
+                block_hidden_dim: [512]
+                neg_k: [1]
+                cf_tau: [1.0]
+                num_mlp_layers: [4]
+                # mlp_latent_dim: [256, 200, 300]
+        
+        VG:
+            LightGCN:
+                time_steps: [250]
+                cf_nce_weight: [0.1, 0.3, 0.5, 0.7, 1.0]
+                cond_dim: [64, 128, 200, 256]
+
+            BPRMF:
+                time_steps: [100]
+                recon_loss_weight: [0.5, 1.0]
+                cf_nce_weight: [0.1, 0.05]
+                cond_dim: [256, 384, 512]
+                neg_k: [1, 5, 10]
 
     model_class_name: DDPM
     trainer_class_name: DDPMEndToEndTrainer
@@ -617,3 +1167,1526 @@ DDPM:
     seed: 2025
     device: cuda
 
+
+LDM:
+    ## special config
+    time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+    mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+    time_emb_dim: 64  # 从32增加到64
+    w: 0.0
+    beta: 0.03
+    sample_batch_size: 256
+    cfg_drop_prob: 0.0
+    num_mlp_layers: 4
+    cond_dim: 64  # condition embedding dimension
+    block_hidden_dim: 512
+    noise_loss_weight: 1.0
+    cave_latent_dim: [64, 64]
+    cvae_kl_loss_weight: 1e-1
+    cvae_std_weight: 1e-2
+
+    model_class_name: [LDMCVAE, LDM]
+    trainer_class_name: [LDMCVAEEndToEndTrainer, LDMEndToEndTrainer]
+    task: [bwc, bwc_bpr]
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 50  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2026
+    device: cuda
+
+
+UDDPM:
+    ## special config
+    top_item_k: 5
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.0  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        seed: 2026
+
+    XING:
+        time_steps: 750  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        early_stopping_patience: 20
+        seed: 2027
+        
+    VG:
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1    
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 64  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1  
+        early_stopping_patience: 20  
+        seed: 2025
+
+    model_class_name: UDDPM
+    trainer_class_name: UDDPMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 50  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+DisDDPM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        DisDDPMDistanceCondition_neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        DisDDPMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        early_stopping_patience: 10
+        seed: 2026
+
+    XING:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        DisDDPMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDPMDistanceCondition_neg_k: 1
+        DisDDPMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+    
+    MovieLens-1M-v2:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDPMDistanceCondition_neg_k: 1
+        DisDDPMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    model_class_name: [DisDDPMDistanceCondition, DisDDPM]
+    trainer_class_name: [DisDDPMDistanceConditionEndToEndTrainer, DisDDPMEndToEndTrainer]
+    task: [cold_item_start_bpr, bwc_bpr]
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+DDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 40
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 6  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.05
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.1  # can be used to ablation study
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2027
+
+    XING:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1    
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 40
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    model_class_name: DDIM
+    trainer_class_name: DDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+DisDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.01
+        l2_reg_weight: 0.00000  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.1  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 32
+        DisDDIMDistanceCondition_neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        cave_latent_dim: [128, 64]
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        DisDDIMDistanceCondition_early_stopping_patience: 3  # set to 0 to disable early stopping
+        early_stopping_patience: 10
+        seed: 2025
+
+    XING:
+        lb_type: 1
+        time_steps: 450  # 从2000降到100,减少误差累积和推理时间
+        # S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.2
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2026
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    MovieLens-1M-v2:
+        lb_type: 1
+        time_steps: 400  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        cave_latent_dim: [128, 64]
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    grid:
+        CiteULike:
+            BPRMF:
+                lb_type: [1]
+                time_steps: [150]
+                beta: [0.02]
+                time_emb_dim: [4]
+                cond_dim: [64]
+                block_hidden_dim: [128]
+                mlp_latent_dim: [256]
+                # norm_loss_weight: [0.05, 0.03, 0.02, 0.01, 0.08]
+                # ss_loss_weight: [0.005, 0.001, 0.015]
+                # cf_nce_weight: [0.02, 0.01, 0.015]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0.5]
+                cf_nce_weight: [0.02]
+                # ss_loss_weight: [0]
+                # cf_nce_weight: [0]
+                cf_tau: [1.0]
+                neg_k: [16]
+                seed: [2029]
+
+            LightGCN:
+                lb_type: [1]
+                time_steps: [150]
+                beta: [0.02]
+                time_emb_dim: [4]
+                cond_dim: [64]
+                block_hidden_dim: [128]
+                mlp_latent_dim: [256]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0.5, 0.01, 0.015, 0.0, 0.05]
+                # ss_loss_weight: [0.005, 0.01, 0.015, 0.0, 0.05]
+                cf_nce_weight: [0.01, 0.05]
+                cf_tau: [1.0]
+                neg_k: [32, 128]
+
+        XING:
+            BPRMF:
+                lb_type: [0]
+                time_steps: [700]
+                S: [150]
+                cond_dim: [200]
+                beta: [0.02]
+                time_emb_dim: [4]
+                block_hidden_dim: [512]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                cf_tau: [1.0]
+                # ss_loss_weight: [0.005]
+                # cf_nce_weight: [0.02]
+                # ss_loss_weight: [0.01, 0.02, 0.005, 0.0]
+                # cf_nce_weight: [0.05, 0.01, 0.03]
+                # neg_k: [16]
+                neg_k: [1]
+                seed: [2028]
+
+            LightGCN:
+                lb_type: [1]
+                time_steps: [450, 350, 550, 600, 300]
+                cond_dim: [200]
+                beta: [0.02]
+                time_emb_dim: [16]
+                block_hidden_dim: [512]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                # ss_loss_weight: [0.03]
+                # cf_nce_weight: [0.02]
+                # ss_loss_weight: [0.01, 0.02, 0.005, 0.0]
+                # cf_nce_weight: [0.05, 0.01, 0.03]
+                cf_tau: [1.0]
+                # neg_k: [16]
+                neg_k: [1]
+
+
+    model_class_name: DisDDIM
+    # model_class_name: [DisDDIMDistanceCondition, DisDDIM]
+    # model_class_name: [DisDDIMCVAE, DisDDIM]
+    trainer_class_name: DisDDIMEndToEndTrainer
+    # trainer_class_name: [DisDDIMDistanceConditionEndToEndTrainer, DisDDIMEndToEndTrainer]
+    # trainer_class_name: [DisDDIMCVAEEndToEndTrainer, DisDDIMEndToEndTrainer]
+    # task: [cis_bpr_loss_eval, bwc_bpr]
+    # task: [cold_item_start, bwc_bpr]
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: disddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+FlowMatching:
+    ## special config
+    CiteULike:
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2026
+
+    model_class_name: [FlowCVAE, ConditionalFlowMatching]
+    trainer_class_name: [FlowCVAEEndToEndTrainer, ConditionalFlowMatchingEndToEndTrainer]
+    task: [cold_item_start, bwc_bpr]
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: flow.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2026
+    device: cuda
+
+    # ==================== FlowCVAE Config ====================
+    # CVAE latent dimensions (encoder/decoder hidden layers)
+    cvae_latent_dim: [128, 64]
+    # KL divergence loss weight
+    cvae_kl_loss_weight: 0.1
+    # Standard deviation weight for reparameterization sampling
+    cvae_std_weight: 1.0
+
+    # ==================== ConditionalFlowMatching Config ====================
+    # Source distribution type: "cvae" (structured prior), "gaussian" (random), "zero" (origin)
+    source_type: cvae
+    # Number of ODE integration steps during inference
+    num_steps: 50
+    # Minimum noise level for numerical stability (0 to disable)
+    sigma_min: 0.0
+    # Whether to use optimal transport ODE formulation
+    ot_ode: True
+
+    # --- Velocity Network Architecture ---
+    # Hidden dimension of velocity network MLP
+    mlp_latent_dim: 128
+    # Time embedding dimension
+    time_emb_dim: 4
+    # Condition embedding dimension (combines time, content, prior)
+    cond_dim: 64
+    # Number of residual blocks in velocity network
+    num_layers: 3
+    # Hidden dimension within FlowBlock (None = 2 * hidden_dim)
+    # block_hidden_dim: null
+
+    # --- Loss Weights ---
+    # Main velocity matching loss weight
+    velocity_loss_weight: 1.0
+    # Reconstruction loss weight (monitors x_1 prediction quality)
+    recon_loss_weight: 0.1
+    # Norm alignment loss weight (aligns embedding magnitude)
+    norm_loss_weight: 0.05
+    # Contrastive NCE loss weight (0 to disable)
+    cf_nce_weight: 0.0
+    # Temperature for contrastive loss
+    cf_tau: 0.5
+    # Number of negative samples for contrastive loss
+    neg_k: 1
+
+    # --- Sampling & Training ---
+    # Batch size for cold item embedding generation
+    sample_batch_size: 128
+    # Classifier-free guidance dropout probability
+    cfg_drop_prob: 0.0
+
+    # ==================== RectifiedFlow Config (Optional) ====================
+    # Reflow iteration count (0 = standard flow matching)
+    # reflow_iter: 0
+
+
+SemDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 10
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.00  # can be used to ablation study
+        ss_loss_weight: 0.00
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.0  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        use_residual_predictor: true
+        residual_hidden_dim: 128
+        residual_num_layers: 2
+        residual_loss_weight: 1.0
+        residual_scale_mode: "snr"  # 或 "snr"
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2026
+
+    XING:
+        lb_type: 1
+        time_steps: 450  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 16  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.2
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    MovieLens-1M-v2:
+        lb_type: 1
+        time_steps: 400  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        cave_latent_dim: [128, 64]
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    model_class_name: SemDDIM
+    trainer_class_name: SemDDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+GANDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 10
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.00
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.0  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+          # GAN 配置
+        use_gan: true
+        gan_loss_weight: 0.1
+        gan_type: "vanilla"  # vanilla / lsgan / wgan-gp / hinge
+        d_hidden_dim: 256
+        d_num_layers: 3
+        d_dropout: 0.1
+        use_spectral_norm: true
+        gp_weight: 10.0      # for wgan-gp
+        d_steps: 1           # D 更新频率
+        g_steps: 3           # G 更新频率
+        
+        # 判别器优化器
+        d_learning_rate: 0.001
+        d_weight_decay: 0.0
+        d_beta1: 0.5
+        d_beta2: 0.999
+        d_optimizer: "adam"
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2026
+
+    XING:
+        lb_type: 1
+        time_steps: 450  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 16  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.2
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    MovieLens-1M-v2:
+        lb_type: 1
+        time_steps: 400  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        cave_latent_dim: [128, 64]
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    model_class_name: GANDDIM
+    trainer_class_name: GANDDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+GeoDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 10
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.00
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.0  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2026
+
+    XING:
+        lb_type: 1
+        time_steps: 450  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 16  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 0.2
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    MovieLens-1M-v2:
+        lb_type: 1
+        time_steps: 400  # 从2000降到100,减少误差累积和推理时间
+        S: 100
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 8  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        cave_latent_dim: [128, 64]
+        DisDDIMDistanceCondition_neg_k: 1
+        DisDDIMDistanceCondition_early_stopping_patience: 5  # set to 0 to disable early stopping
+        seed: 2025
+
+    model_class_name: GeoDDIM
+    trainer_class_name: GeoDDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 20  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: ddpm.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+ResDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.0
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.00
+        l2_reg_weight: 0.00000  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2026
+
+
+    model_class_name: [ResDDIM, RedisualRefiner]
+    trainer_class_name: [ResDDIMEndToEndTrainer, RedisualRefinerEndToEndTrainer]
+    task: [bwc_bpr, bc]
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: resddim.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2026
+    device: cuda
+
+
+CRDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 40
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.05
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.5  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2027
+
+    XING:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        seed: 2027
+        
+    VG:
+        lb_type: 1
+        time_steps: 100  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 512  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        cf_bpr_weight: 0.0
+        neg_k: 1    
+        seed: 2025
+
+    MovieLens-1M:
+        lb_type: 2
+        time_steps: 175  # 从2000降到100,减少误差累积和推理时间
+        S: 40
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 32  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        beta: 0.02
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 128  # condition embedding dimension
+        block_hidden_dim: 512
+        recon_loss_weight: 1.0
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 1.0
+        cf_bpr_weight: 0.0
+        neg_k: 1
+        seed: 2025
+
+    model_class_name: CRDDIM
+    trainer_class_name: CRDDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: crddim.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda
+
+
+MIDDIM:
+    ## special config
+    CiteULike:
+        lb_type: 1  # 0: eps-pred, 1: x-pred, 2: v-pred
+        time_steps: 150  # 从2000降到100,减少误差累积和推理时间
+        S: 35
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0
+        beta: 0.02
+        sample_batch_size: 256
+        cfg_drop_prob: 0.05
+        num_mlp_layers: 4
+        cond_dim: 64  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05  # can be used to ablation study
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0  # not good as norm loss
+        cf_tau: 1
+        cf_nce_weight: 0.0  # can be used to ablation study
+        cf_bpr_weight: 0.0  # not good as nce loss
+        neg_k: 1
+        al_loss:
+            al_loss_weight: 0.0
+            rating_loss_weight: 0.9
+            ranking_loss_weight: 0.05
+            ida_loss_weight: 0.1  # Identity Distribution Alignment
+        uni_loss_weight: 0.0
+        audience_loss_weight: 0.02
+        audience_kl_loss_weight: 0.2
+        num_clusters: 500
+        num_audiences: 4
+        weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+        early_stopping_patience: 10
+        seed: 2027
+
+    XING:
+        lb_type: 1
+        time_steps: 300  # 从2000降到100,减少误差累积和推理时间
+        mlp_latent_dim: 256  # 从128增加到256,提升表达能力
+        time_emb_dim: 4  # 从32增加到64
+        w: 0.0  # 推理时不用CFG,设为0
+        sample_batch_size: 256  # 从128增加到256,加快采样
+        cfg_drop_prob: 0.0  # 从0.3增加到0.5,更好训练无条件分支
+        num_mlp_layers: 4
+        cond_dim: 200  # condition embedding dimension
+        block_hidden_dim: 128
+        noise_loss_weight: 2.0
+        recon_loss_weight: 0.5
+        norm_loss_weight: 0.05
+        ss_loss_weight: 0.0
+        l2_reg_weight: 0.0
+        cf_tau: 1
+        cf_nce_weight: 0.5
+        neg_k: 1
+        seed: 2027
+
+    grid:
+        CiteULike:
+            BPRMF:
+                lb_type: [1]
+                time_steps: [150]
+                beta: [0.02]
+                time_emb_dim: [4]
+                cond_dim: [64]
+                block_hidden_dim: [128]
+                mlp_latent_dim: [256]
+                # norm_loss_weight: [0.05, 0.03, 0.02, 0.01, 0.08]
+                # ss_loss_weight: [0.005, 0.001, 0.015]
+                # cf_nce_weight: [0.02, 0.01, 0.015]
+                norm_loss_weight: [0.05]
+                # ss_loss_weight: [0.5]
+                # cf_nce_weight: [0.02]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                cf_tau: [1.0]
+                audience_loss_weight: [0.05]
+                num_clusters: [3000]
+                audience_kl_loss_weight: [0.01]
+                neg_k: [1]
+                seed: [2025, 2026, 2027, 2028, 2029]
+
+            LightGCN:
+                lb_type: [1]
+                time_steps: [150]
+                beta: [0.02]
+                time_emb_dim: [4]
+                cond_dim: [64]
+                block_hidden_dim: [128]
+                mlp_latent_dim: [256]
+                norm_loss_weight: [0.05]
+                # ss_loss_weight: [0.5, 0.01, 0.015, 0.0, 0.05]
+                # ss_loss_weight: [0.005, 0.01, 0.015, 0.0, 0.05]
+                # cf_nce_weight: [0.01, 0.05]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                audience_loss_weight: [0.05]
+                audience_kl_loss_weight: [0.02]
+                num_clusters: [2000]
+                cf_tau: [1.0]
+                neg_k: [1]
+                seed: [2025, 2026, 2027, 2028, 2029]
+
+        XING:
+            BPRMF:
+                lb_type: [1]
+                time_steps: [700]
+                S: [150]
+                cond_dim: [200]
+                beta: [0.02]
+                time_emb_dim: [4]
+                block_hidden_dim: [512]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                cf_tau: [1.0]
+                audience_loss_weight: [2.0]
+                audience_kl_loss_weight: [0.2]
+                num_clusters: [2000]
+                audience_hidden_dim: [1024]
+                neg_k: [1]
+                early_stopping_patience: [5]
+                seed: [2025, 2026, 2027, 2028, 2029]
+
+            LightGCN:
+                lb_type: [1]
+                time_steps: [400]
+                S: [80]
+                cond_dim: [200]
+                beta: [0.02]
+                time_emb_dim: [4]
+                block_hidden_dim: [512]
+                norm_loss_weight: [0.05]
+                ss_loss_weight: [0]
+                cf_nce_weight: [0]
+                audience_loss_weight: [1.0]
+                audience_kl_loss_weight: [0.2]
+                num_clusters: [5000]
+                audience_hidden_dim: [1024]
+                cf_tau: [1.0]
+                neg_k: [1]
+                early_stopping_patience: [5]
+                seed: [2025, 2026, 2027, 2028, 2029]
+
+    model_class_name: MIDDIM
+    trainer_class_name: MIDDIMEndToEndTrainer
+    optimizer: adam
+    num_epochs: 1000
+    batch_size: 2048
+    weight_init: uniform  # normal, xavier_normal, xavier_uniform, uniform
+    # weight_init_mean: 0.01  # normal init mean
+    weight_init_std: 0.01
+    learning_rate: 1e-3
+    # weight_decay: 1e-6
+    early_stopping_patience: 10  # set to 0 to disable early stopping
+    eval_interval: 1
+    checkpoint_path: ./results/checkpoints
+    pretrained_model: crddim.pt
+    warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
+    seed: 2025
+    device: cuda

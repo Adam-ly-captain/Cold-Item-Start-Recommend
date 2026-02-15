@@ -1,4 +1,5 @@
 from .base import ColdItemStartModel, MLP, BaseComponent
+from utils.metrics import plot_single_item_embedding_trajectory
 from utils.criterion import *
 
 import torch.nn as nn
@@ -231,11 +232,9 @@ class DiffusionMLP(BaseComponent):
         super().__init__()
 
         self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
-        # self.time_mlp = TimeSelfAttention(time_emb_dim, cond_dim)
+        # self.time_attention = TimeSelfAttention(time_emb_dim, cond_dim)
         self.content_mlp = nn.Linear(content_dim, cond_dim)
-
         self.input_proj = nn.Linear(emb_dim, hidden_dim)
-
         self.blocks = nn.ModuleList([
             DiffusionBlock(hidden_dim, cond_dim, block_hidden_dim)
             # DiffusionBlockV2(hidden_dim, cond_dim)
@@ -261,7 +260,49 @@ class DiffusionMLP(BaseComponent):
             h = block(h, cond)
 
         return self.output_proj(h)
+    
 
+class DiffusionMLPV2(BaseComponent):
+    def __init__(
+        self,
+        emb_dim,                  # item embedding dim
+        hidden_dim,               # hidden dim
+        time_emb_dim,
+        content_dim,
+        cond_dim=64,
+        num_layers=3,
+        block_hidden_dim=None
+    ):
+        super().__init__()
+
+        self.time_mlp = TimeEmbedding(time_emb_dim, cond_dim)
+        # self.time_mlp = TimeSelfAttention(time_emb_dim, cond_dim)
+        self.content_mlp = nn.Linear(content_dim, cond_dim)
+
+        self.input_proj = nn.Linear(emb_dim, cond_dim)
+
+        self.blocks = nn.Sequential(
+            nn.Linear(cond_dim + time_emb_dim + emb_dim, block_hidden_dim),
+            nn.ReLU(),
+            nn.Linear(block_hidden_dim, block_hidden_dim),
+            nn.ReLU(),
+            nn.Linear(block_hidden_dim, hidden_dim)
+        )
+
+        self.output_proj = nn.Linear(hidden_dim, emb_dim)
+
+    def forward(self, x, t, c):
+        # classifier-free guidance friendly
+        if c is None:
+            c = torch.zeros(x.size(0), self.content_mlp.in_features, device=x.device)
+
+        t_emb = self.time_mlp(t)
+        c_emb = self.content_mlp(c)
+        h = self.input_proj(x)
+
+        fusion = self.blocks(torch.concat([t_emb, c_emb, h], dim=-1))
+        return self.output_proj(fusion)
+    
 
 class DDPM(ColdItemStartModel):
     def __init__(
@@ -299,6 +340,8 @@ class DDPM(ColdItemStartModel):
         self.ranking_loss_weight = float(self.al_loss_weight_dict.get("ranking_loss_weight", 0.0))
         self.ida_loss_weight     = float(self.al_loss_weight_dict.get("ida_loss_weight", 0.0))
         self.uni_loss_weight     = float(self.model_config.get("uni_loss_weight", 0.0))
+        
+        self.noise_scale = 2.5
 
     def _build(self):
         self.backbone_emb_dim = self.all_items_emb.shape[1]
@@ -354,11 +397,6 @@ class DDPM(ColdItemStartModel):
         return out.reshape(batch_size, *((1,) * (len(x_shape) - 1))).to(time_step.device)
     
     def denoise_x_step(self, x, t, item_content):
-        """
-        Calls the model to predict the noise in the image and returns
-        the denoised image.
-        Applies noise to this image, if we are not in the last step yet.
-        """
         betas_t = self.get_index_from_list(self.betas, t, x.shape)
         recip_one_minus_alphas_cumprod_t = self.get_index_from_list(self.recip_one_minus_alphas_cumprod, t, x.shape)
         sqrt_alphas_t = self.get_index_from_list(self.sqrt_alphas, t, x.shape)
@@ -386,14 +424,9 @@ class DDPM(ColdItemStartModel):
             return model_mean
         else:
             noise = torch.randn_like(x)
-            return model_mean + torch.sqrt(posterior_variance_t) * noise
+            return model_mean + torch.sqrt(posterior_variance_t) * noise * self.noise_scale
     
     def denoise_v_step(self, x, t, item_content):
-        """
-        Calls the model to predict the noise in the image and returns
-        the denoised image.
-        Applies noise to this image, if we are not in the last step yet.
-        """
         betas_t = self.get_index_from_list(self.betas, t, x.shape)
         sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x.shape)
         sqrt_recip_alphas_t = self.get_index_from_list(self.sqrt_recip_alphas, t, x.shape)
@@ -432,12 +465,7 @@ class DDPM(ColdItemStartModel):
             noise = torch.randn_like(x)
             return model_mean + torch.sqrt(posterior_variance_t) * noise
     
-    def denoise_step(self, x, t, item_content):
-        """
-        Calls the model to predict the noise in the image and returns
-        the denoised image.
-        Applies noise to this image, if we are not in the last step yet.
-        """
+    def denoise_eps_step(self, x, t, item_content):
         betas_t = self.get_index_from_list(self.betas, t, x.shape)
         sqrt_one_minus_alphas_cumprod_t = self.get_index_from_list(self.sqrt_one_minus_alphas_cumprod, t, x.shape)
         sqrt_recip_alphas_t = self.get_index_from_list(self.sqrt_recip_alphas, t, x.shape)
@@ -461,23 +489,37 @@ class DDPM(ColdItemStartModel):
     
     def recon_cold_item_embedding(self):
         # Generate cold item embeddings
+        is_save = False
         for batch_idx in tqdm.tqdm(range(math.ceil(len(self.cold_items) / self.sample_batch_size)), desc="Sampling cold item embeddings"):
-            item_content = self.all_feature[self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]].to(self.device)
+            cold_items_ids = self.cold_items[batch_idx * self.sample_batch_size : (batch_idx + 1) * self.sample_batch_size]
+            item_content = self.all_feature[cold_items_ids].to(self.device)
             x = torch.randn(item_content.shape[0], self.backbone_emb_dim).to(self.device)
+            if not is_save:
+                embedding_list = [x[0].cpu().tolist()]
+                cold_item_id = cold_items_ids[0]
             for t_val in reversed(range(0, self.T)):
                 t = torch.full((x.shape[0],), t_val, device=self.device, dtype=torch.long)
                 if self.lb_type == 0:
-                    x = self.denoise_step(x, t, item_content)
+                    x = self.denoise_eps_step(x, t, item_content)
                 elif self.lb_type == 1:
                     x = self.denoise_x_step(x, t, item_content)
                 elif self.lb_type == 2:
                     x = self.denoise_v_step(x, t, item_content)
+                if not is_save:
+                    embedding_list.append(x[0].cpu().tolist())
             if batch_idx == 0:
                 all_cold_item_embeddings = x
             else:
                 all_cold_item_embeddings = torch.cat((all_cold_item_embeddings, x), dim=0)
-
+            is_save = True
         assert all_cold_item_embeddings.shape[0] == len(self.cold_items), "Sampled cold item embeddings size mismatch!"
+        plot_single_item_embedding_trajectory(
+            item_embedding_list=embedding_list, 
+            gt_embedding=self.all_items_emb[cold_item_id].cpu(), 
+            save_fig_name=f"recon_item_trajectory_{self.lb_type}", 
+            dataset_name=self.args["dataset"], 
+            model_name=self.args["model"]
+        )
         return all_cold_item_embeddings
     
     def loss_x(self, users, pos_items, neg_items):
@@ -526,17 +568,18 @@ class DDPM(ColdItemStartModel):
         #     loss_dict["ss_loss"] = ss_loss
         #     total_loss += ss_loss
 
-        # # embedding l2 regularization
-        # if self.l2_reg_weight > 0:
-        #     l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
-        #     loss_dict["l2_loss"] = l2_loss
-        #     total_loss += l2_loss
+        # embedding l2 regularization
+        if self.l2_reg_weight > 0:
+            # l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+            l2_loss = l2_regularization(self) * self.l2_reg_weight
+            loss_dict["l2_loss"] = l2_loss
+            total_loss += l2_loss
         
-        # # CF signal
-        # if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
-        #     cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
-        #     loss_dict["cf_nce_loss"] = cf_nce_loss
-        #     total_loss += cf_nce_loss
+        # CF signal
+        if self.cf_tau > 0 and self.cf_nce_weight > 0 and self.neg_k > 0:
+            cf_nce_loss = sim_info_nce(user_embedding, x_0_pred, neg_x_0, self.cf_tau) * self.cf_nce_weight
+            loss_dict["cf_nce_loss"] = cf_nce_loss
+            total_loss += cf_nce_loss
 
         # if self.cf_bpr_weight > 0 and self.neg_k == 1:
         #     neg_x_0 = neg_x_0.reshape(neg_x_0.shape[0], -1)
@@ -617,7 +660,7 @@ class DDPM(ColdItemStartModel):
         # official loss
         total_loss = 0.0
         v_pred_loss = mse_cold_items(v_t_pred, v_t)
-        loss_dict["v_pred_loss"] = v_pred_loss
+        loss_dict["v_pred_loss"] = v_pred_loss * self.noise_loss_weight
         total_loss += v_pred_loss
 
         # prediction loss, improve inference quality directly
@@ -765,7 +808,8 @@ class DDPM(ColdItemStartModel):
 
         # embedding l2 regularization
         if self.l2_reg_weight > 0:
-            l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+            # l2_loss = l2_reg_norm(self.l2_reg_weight, x_0_pred)
+            l2_loss = l2_regularization(self) * self.l2_reg_weight
             loss_dict["l2_loss"] = l2_loss
             total_loss += l2_loss
         
@@ -797,16 +841,17 @@ class DDPM(ColdItemStartModel):
         
         # alignment distillation loss, from ALDI
         if self.al_loss_weight > 0 and self.neg_k == 1:
-            noise = torch.randn_like(neg_x_0).to(self.device)
-            neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
-                        sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
-            neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
-            neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+            # noise = torch.randn_like(neg_x_0).to(self.device)
+            # neg_x_noise = sqrt_alphas_cumprod_t.to(self.device) * neg_x_0.to(self.device) + \
+            #             sqrt_one_minus_alphas_cumprod_t.to(self.device) * noise
+            # neg_noise_pred = self.forward(neg_x_noise, t, neg_item_content)
+            # neg_x_0_pred = (neg_x_noise - sqrt_one_minus_alphas_cumprod_t * neg_noise_pred) / (sqrt_alphas_cumprod_t + 1e-8)
+            neg_x_0_flatten = neg_x_0.view(neg_x_0.shape[0], -1)
             teacher_pos_score = torch.mul(user_embedding, x_0).sum(dim=1)
-            teacher_neg_score = torch.mul(user_embedding, neg_x_0).sum(dim=1)
+            teacher_neg_score = torch.mul(user_embedding, neg_x_0_flatten).sum(dim=1)
             teacher_rank_distance = teacher_pos_score - teacher_neg_score
             student_pos_score = torch.mul(user_embedding, x_0_pred).sum(dim=1)
-            student_neg_score = torch.mul(user_embedding, neg_x_0_pred).sum(dim=1)
+            student_neg_score = torch.mul(user_embedding, neg_x_0_flatten).sum(dim=1)
             student_rank_distance = student_pos_score - student_neg_score
 
             rating_dist_loss = self.rating_loss_weight * torch.mean(torch.abs(teacher_pos_score - student_pos_score) + \
@@ -814,11 +859,11 @@ class DDPM(ColdItemStartModel):
             ranking_dist_loss = self.ranking_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_rank_distance,
                                 torch.sigmoid(teacher_rank_distance)))
             student_ii_logit = (x_0_pred * x_0_pred).sum(dim=1)
-            student_ij_logit = (x_0_pred.matmul(neg_x_0_pred.t())).mean(dim=1)
+            student_ij_logit = (x_0_pred.matmul(neg_x_0_flatten.t())).mean(dim=1)
             student_iden_distance = student_ii_logit - student_ij_logit
 
             teacher_ii_logit = (x_0 * x_0).sum(dim=1)
-            teacher_ij_logit = (x_0.matmul(neg_x_0.t())).mean(dim=1)
+            teacher_ij_logit = (x_0.matmul(neg_x_0_flatten.t())).mean(dim=1)
             teacher_iden_distance = teacher_ii_logit - teacher_ij_logit
             iden_dist_loss = self.ida_loss_weight * torch.mean(F.binary_cross_entropy_with_logits(student_iden_distance,
                                 torch.sigmoid(teacher_iden_distance)))

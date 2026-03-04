@@ -2590,7 +2590,8 @@ MIDDIM:
         CiteULike:
             BPRMF:
                 lb_type: [1]
-                time_steps: [150]
+                time_steps: [150]  # 150 NDCG
+                S: [30]  # 30
                 beta: [0.02]
                 time_emb_dim: [4]
                 cond_dim: [64]
@@ -2599,55 +2600,58 @@ MIDDIM:
                 # norm_loss_weight: [0.05, 0.03, 0.02, 0.01, 0.08]
                 # ss_loss_weight: [0.005, 0.001, 0.015]
                 # cf_nce_weight: [0.02, 0.01, 0.015]
-                norm_loss_weight: [0.05]
+                norm_loss_weight: [0.05]  # 0.05 NDCG
                 # ss_loss_weight: [0.5]
                 # cf_nce_weight: [0.02]
                 ss_loss_weight: [0]
                 cf_nce_weight: [0]
                 cf_tau: [1.0]
-                audience_loss_weight: [0.05]
-                num_clusters: [3000]
-                audience_kl_loss_weight: [0.01]
+                audience_loss_weight: [15.0] # 15.0
+                num_clusters: [3000]  # 3000 NDCG
+                audience_kl_loss_weight: [1.0]   # 1.0
                 neg_k: [1]
                 seed: [2025, 2026, 2027, 2028, 2029]
 
             LightGCN:
                 lb_type: [1]
-                time_steps: [150]
+                time_steps: [200]  # 200
+                S: [25]
                 beta: [0.02]
                 time_emb_dim: [4]
                 cond_dim: [64]
                 block_hidden_dim: [128]
                 mlp_latent_dim: [256]
-                norm_loss_weight: [0.05]
+                norm_loss_weight: [0.1]  # 0.1
                 # ss_loss_weight: [0.5, 0.01, 0.015, 0.0, 0.05]
                 # ss_loss_weight: [0.005, 0.01, 0.015, 0.0, 0.05]
                 # cf_nce_weight: [0.01, 0.05]
                 ss_loss_weight: [0]
                 cf_nce_weight: [0]
-                audience_loss_weight: [0.05]
-                audience_kl_loss_weight: [0.02]
-                num_clusters: [2000]
+                audience_loss_weight: [30.0]  # 30.0 
+                audience_kl_loss_weight: [1.0]  # 1.0
+                num_clusters: [2000]  # 2000
                 cf_tau: [1.0]
                 neg_k: [1]
                 seed: [2025, 2026, 2027, 2028, 2029]
 
+        ##################################################################
+
         XING:
             BPRMF:
                 lb_type: [1]
-                time_steps: [700]
-                S: [150]
-                cond_dim: [200]
+                time_steps: [700]  # 700
+                S: [150]   # 5-10
+                cond_dim: [200]   
                 beta: [0.02]
                 time_emb_dim: [4]
                 block_hidden_dim: [512]
-                norm_loss_weight: [0.05]
+                norm_loss_weight: [0.05]  # 0.05 NDCG
                 ss_loss_weight: [0]
                 cf_nce_weight: [0]
                 cf_tau: [1.0]
-                audience_loss_weight: [2.0]
-                audience_kl_loss_weight: [0.2]
-                num_clusters: [2000]
+                audience_loss_weight: [2.0]  # 2.0
+                audience_kl_loss_weight: [0.2]  # 0.2 NDCG
+                num_clusters: [2000]  # 2000
                 audience_hidden_dim: [1024]
                 neg_k: [1]
                 early_stopping_patience: [5]
@@ -2655,18 +2659,18 @@ MIDDIM:
 
             LightGCN:
                 lb_type: [1]
-                time_steps: [400]
-                S: [80]
+                time_steps: [400] # 400
+                S: [5, 10, 15, 20, 25, 30]  # 80
                 cond_dim: [200]
                 beta: [0.02]
                 time_emb_dim: [4]
                 block_hidden_dim: [512]
-                norm_loss_weight: [0.05]
+                norm_loss_weight: [0.05] # 0.05
                 ss_loss_weight: [0]
                 cf_nce_weight: [0]
-                audience_loss_weight: [1.0]
-                audience_kl_loss_weight: [0.2]
-                num_clusters: [5000]
+                audience_loss_weight: [1.0]  # 1.0
+                audience_kl_loss_weight: [0.15]  # 0.15 NDCG
+                num_clusters: [5000] # 5000
                 audience_hidden_dim: [1024]
                 cf_tau: [1.0]
                 neg_k: [1]
@@ -2686,7 +2690,7 @@ MIDDIM:
     early_stopping_patience: 10  # set to 0 to disable early stopping
     eval_interval: 1
     checkpoint_path: ./results/checkpoints
-    pretrained_model: crddim.pt
+    pretrained_model: middim.pt
     warm_backbone: True  # whether to use cf backbone (e.g., lightgcn) to initialize warm item embeddings
     seed: 2025
     device: cuda
